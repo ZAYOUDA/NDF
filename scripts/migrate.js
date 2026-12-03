@@ -89,11 +89,11 @@ async function main() {
     }
     const row = {
       description: r.description || '', client: r.client || '', projet: r.projet || '',
-      mois: r.mois || '', categorie: r.categorie || '',
+      mois: r.mois || '', categorie: r.categorie || '', montant: r.montant || 0,
       transport: r.transport || 0, repas: r.repas || 0, commentaire: r.commentaire || '',
       vat_lines: r.vat_lines || r.vatLines || [],
       total_ttc: r.total_ttc ?? r.totalTTC ?? 0, total_ht: r.total_ht ?? r.totalHT ?? 0,
-      tva_2_6: r.tva_2_6 || 0, tva_5_5: r.tva_5_5 || 0, tva_10: r.tva_10 || 0, tva_20: r.tva_20 || 0,
+      tva_2_6: r.tva_2_6 || 0, tva_5_5: r.tva_5_5 || 0, tva_10: r.tva_10 || 0, tva_20: r.tva_20 || 0, tva_autre: r.tva_autre || 0,
       images,
     };
     const cols = ['id', ...db.COLS, 'created_at'];
@@ -104,6 +104,9 @@ async function main() {
       `INSERT INTO expenses (${cols.join(', ')}) VALUES (${ph}) ON CONFLICT (id) DO NOTHING`, vals);
     res.rowCount ? inserted++ : skipped++;
   }
+
+  // Montants non enregistrés par la v1 (catégories autres que Transport / Repas)
+  await db.repair();
 
   // Les prochains ajouts reprennent après le plus grand id importé
   await db.pool.query(`SELECT setval(pg_get_serial_sequence('expenses', 'id'), GREATEST((SELECT MAX(id) FROM expenses), 1))`);

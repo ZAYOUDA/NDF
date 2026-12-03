@@ -24,3 +24,7 @@ CREATE TABLE IF NOT EXISTS expenses (
 );
 
 CREATE INDEX IF NOT EXISTS expenses_mois_idx ON expenses (mois);
+
+-- v2.1 : montant TTC indépendant de la catégorie + TVA à taux manuel
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS montant   numeric NOT NULL DEFAULT 0;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS tva_autre numeric NOT NULL DEFAULT 0;

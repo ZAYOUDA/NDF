@@ -9,6 +9,7 @@ const https       = require('https');
 const crypto      = require('crypto');
 const db          = require('./db');
 const auth        = require('./auth');
+const { normalizeExpense, ValidationError, splitCategory, round2 } = require('./lib/calc');
 
 if (!process.env.DATABASE_URL) {
   console.error('DATABASE_URL manquant (ex : postgres://ndf:motdepasse@localhost:5432/ndf). Voir .env.example');
@@ -49,23 +50,8 @@ const upload = multer({
 });
 
 // ── Helpers communs ───────────────────────────────────────
-function computeTotals(vatLines, transport, repas) {
-  const r = { tva_2_6: 0, tva_5_5: 0, tva_10: 0, tva_20: 0, total_ht: 0, total_ttc: 0 };
-  r.total_ttc = (parseFloat(transport)||0) + (parseFloat(repas)||0);
-  (vatLines||[]).forEach(line => {
-    const ttc = parseFloat(line.ttc)||0, rate = parseFloat(line.rate)||0;
-    const ht  = ttc / (1 + rate/100);
-    r.total_ht += ht;
-    if (rate === 2.6) r.tva_2_6 += ttc-ht;
-    if (rate === 5.5) r.tva_5_5 += ttc-ht;
-    if (rate === 10)  r.tva_10  += ttc-ht;
-    if (rate === 20)  r.tva_20  += ttc-ht;
-  });
-  if (!vatLines||!vatLines.length) r.total_ht = r.total_ttc;
-  return r;
-}
-
 function mapRow(row) {
+  const n = v => parseFloat(v) || 0;
   return {
     id:          row.id,
     description: row.description || '',
@@ -73,33 +59,26 @@ function mapRow(row) {
     projet:      row.projet      || '',
     mois:        row.mois        || '',
     categorie:   row.categorie   || '',
-    transport:   parseFloat(row.transport)  || 0,
-    repas:       parseFloat(row.repas)      || 0,
+    montant:     n(row.montant) || n(row.total_ttc),
+    transport:   n(row.transport),
+    repas:       n(row.repas),
     commentaire: row.commentaire || '',
     vatLines:    row.vat_lines   || [],
-    totalTTC:    parseFloat(row.total_ttc)  || 0,
-    totalHT:     parseFloat(row.total_ht)   || 0,
-    tva_2_6:     parseFloat(row.tva_2_6)   || 0,
-    tva_5_5:     parseFloat(row.tva_5_5)   || 0,
-    tva_10:      parseFloat(row.tva_10)    || 0,
-    tva_20:      parseFloat(row.tva_20)    || 0,
+    totalTTC:    n(row.total_ttc),
+    totalHT:     n(row.total_ht),
+    tva_2_6:     n(row.tva_2_6),
+    tva_5_5:     n(row.tva_5_5),
+    tva_10:      n(row.tva_10),
+    tva_20:      n(row.tva_20),
+    tva_autre:   n(row.tva_autre),
+    totalTVA:    n(row.tva_2_6) + n(row.tva_5_5) + n(row.tva_10) + n(row.tva_20) + n(row.tva_autre),
     images:      row.images      || [],
     createdAt:   row.created_at,
   };
 }
 
-// Construit la ligne à enregistrer à partir du formulaire
-function rowFromBody(body, images) {
-  const { description, client, projet, mois, categorie, transport, repas, commentaire, vatLines } = body;
-  const parsedVat = JSON.parse(vatLines||'[]');
-  const totals    = computeTotals(parsedVat, transport, repas);
-  return {
-    description: description||'', client: client||'', projet: projet||'',
-    mois: mois||'', categorie: categorie||'',
-    transport: parseFloat(transport)||0, repas: parseFloat(repas)||0,
-    commentaire: commentaire||'', vat_lines: parsedVat, images,
-    ...totals,
-  };
+function parseJsonArray(v) {
+  try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
 }
 
 // Chemin disque d'une image /uploads/<fichier> (null si ce n'est pas un upload local)
@@ -129,7 +108,7 @@ app.get('/api/expenses', h(async (req, res) => {
 app.post('/api/expenses', upload.array('images', 20), h(async (req, res) => {
   const images = uploadedPaths(req.files);
   try {
-    const row = await db.insert(rowFromBody(req.body, images));
+    const row = await db.insert({ ...normalizeExpense(req.body), images });
     res.json(mapRow(row));
   } catch (err) {
     deleteImages(images);
@@ -145,11 +124,17 @@ app.put('/api/expenses/:id', upload.array('images', 20), h(async (req, res) => {
   if (!existing) { deleteImages(added); return res.status(404).json({ error: 'Non trouvé' }); }
 
   // On ne supprime que des images appartenant réellement à cette dépense
-  const requested = req.body.removeImages ? JSON.parse(req.body.removeImages) : [];
+  const requested = parseJsonArray(req.body.removeImages);
   const toRemove  = (existing.images||[]).filter(u => requested.includes(u));
   const images    = [...(existing.images||[]).filter(u => !toRemove.includes(u)), ...added];
 
-  const row = await db.update(id, rowFromBody(req.body, images));
+  let row;
+  try {
+    row = await db.update(id, { ...normalizeExpense(req.body), images });
+  } catch (err) {
+    deleteImages(added);
+    throw err;
+  }
   deleteImages(toRemove);
   res.json(mapRow(row));
 }));
@@ -175,6 +160,7 @@ const uploadXlsx = multer({ storage: multer.memoryStorage(), limits: { fileSize:
 
 app.post('/api/import/excel', uploadXlsx.single('file'), async (req, res) => {
   try {
+    if (!req.file) return res.status(400).json({ error: 'Aucun fichier reçu.' });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(req.file.buffer);
     const ws = wb.worksheets[0];
@@ -256,23 +242,23 @@ app.post('/api/import/excel', uploadXlsx.single('file'), async (req, res) => {
       const tva26       = colMap.tva26       ? cellNum(row.getCell(colMap.tva26))       : 0;
       const tva55       = colMap.tva55       ? cellNum(row.getCell(colMap.tva55))       : 0;
 
-      // Reconstruire les vatLines depuis la ventilation
+      // Reconstruire les lignes TVA depuis les montants de TVA : TTC de la ligne = TVA × (1 + t) / t
       const vatLines = [];
-      if (tva10 && ttc) vatLines.push({ rate: 10,  ttc: transport || repas || ttc });
-      if (tva20 && ttc) vatLines.push({ rate: 20,  ttc: transport || repas || ttc });
-      if (tva26 && ttc) vatLines.push({ rate: 2.6, ttc: transport || repas || ttc });
-      if (tva55 && ttc) vatLines.push({ rate: 5.5, ttc: transport || repas || ttc });
+      for (const [rate, tva] of [[20, tva20], [10, tva10], [5.5, tva55], [2.6, tva26]]) {
+        if (tva > 0) vatLines.push({ rate, ttc: round2(tva * (100 + rate) / rate) });
+      }
 
-      const cat = transport > 0 ? 'Transport' : repas > 0 ? 'Repas' : '';
+      const cat = transport > 0 ? 'Transport' : repas > 0 ? 'Repas' : 'Autre';
+      const montant = round2(ttc);
 
       toInsert.push({
         description: '', client: '', projet: '', commentaire,
-        mois, categorie: cat,
-        transport, repas,
+        mois, categorie: cat, montant,
+        ...splitCategory(cat, montant),
         vat_lines: vatLines,
-        total_ttc: ttc,
-        total_ht:  totalHT || ttc - tva10 - tva20 - tva26 - tva55,
-        tva_10: tva10, tva_20: tva20, tva_2_6: tva26, tva_5_5: tva55,
+        total_ttc: montant,
+        total_ht:  round2(totalHT || ttc - tva10 - tva20 - tva26 - tva55),
+        tva_10: round2(tva10), tva_20: round2(tva20), tva_2_6: round2(tva26), tva_5_5: round2(tva55), tva_autre: 0,
         images: [],
       });
     });
@@ -288,6 +274,11 @@ app.post('/api/import/excel', uploadXlsx.single('file'), async (req, res) => {
 });
 
 // ── Export Excel ──────────────────────────────────────────
+function formatDateFR(d) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : (d || '');
+}
+
 app.get('/api/export/excel', h(async (req, res) => {
   const moisFilter = [].concat(req.query['mois[]']||req.query.mois||[]).filter(Boolean);
   const expenses   = await getExpenses(moisFilter);
@@ -301,22 +292,23 @@ app.get('/api/export/excel', h(async (req, res) => {
 
   ws.columns = [
     { header: 'ID',                 key: 'id',          width: 6  },
-    { header: 'Description',        key: 'description', width: 22 },
+    { header: 'Date',               key: 'date',        width: 12 },
+    { header: 'Description',        key: 'description', width: 24 },
     { header: 'Client',             key: 'client',      width: 18 },
     { header: 'Projet',             key: 'projet',      width: 18 },
     { header: 'Catégorie',          key: 'categorie',   width: 14 },
-    { header: 'Date',               key: 'mois',        width: 12 },
-    { header: 'Transport (TTC)',     key: 'transport',   width: 16 },
-    { header: 'Repas (TTC)',         key: 'repas',       width: 14 },
-    { header: 'Commentaire',        key: 'commentaire', width: 24 },
     { header: 'TOTAL TTC',          key: 'totalTTC',    width: 14 },
     { header: 'TOTAL HT',           key: 'totalHT',     width: 14 },
-    { header: 'TVA 10% (Montant)',   key: 'tva_10',      width: 16 },
-    { header: 'TVA 20% (Montant)',   key: 'tva_20',      width: 16 },
-    { header: 'TVA 2,6% (Montant)',  key: 'tva_2_6',     width: 16 },
-    { header: 'TVA 5,5% (Montant)',  key: 'tva_5_5',     width: 16 },
-    { header: 'Justificatifs',      key: 'imageCount',  width: 14 },
+    { header: 'TVA 20%',            key: 'tva_20',      width: 12 },
+    { header: 'TVA 10%',            key: 'tva_10',      width: 12 },
+    { header: 'TVA 5,5%',           key: 'tva_5_5',     width: 12 },
+    { header: 'TVA 2,6%',           key: 'tva_2_6',     width: 12 },
+    { header: 'TVA autre taux',     key: 'tva_autre',   width: 14 },
+    { header: 'TVA TOTALE',         key: 'totalTVA',    width: 14 },
+    { header: 'Commentaire',        key: 'commentaire', width: 28 },
+    { header: 'Justificatifs',      key: 'imageCount',  width: 13 },
   ];
+  const MONEY_KEYS = ['totalTTC','totalHT','tva_20','tva_10','tva_5_5','tva_2_6','tva_autre','totalTVA'];
 
   ws.getRow(1).eachCell(cell => {
     cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:BLUE} };
@@ -328,21 +320,24 @@ app.get('/api/export/excel', h(async (req, res) => {
   ws.views = [{ state:'frozen', ySplit:1 }];
 
   const money = '#,##0.00 €';
-  let sumT=0,sumR=0,sumTTC=0,sumHT=0,s10=0,s20=0,s26=0,s55=0;
+  const sums = Object.fromEntries(MONEY_KEYS.map(k => [k, 0]));
 
   expenses.forEach((e,i) => {
-    sumT+=e.transport; sumR+=e.repas; sumTTC+=e.totalTTC; sumHT+=e.totalHT;
-    s10+=e.tva_10; s20+=e.tva_20; s26+=e.tva_2_6; s55+=e.tva_5_5;
-    const row = ws.addRow({ id:e.id, description:e.description, client:e.client, projet:e.projet, categorie:e.categorie, mois:e.mois, transport:e.transport, repas:e.repas, commentaire:e.commentaire, totalTTC:e.totalTTC, totalHT:e.totalHT, tva_10:e.tva_10||'', tva_20:e.tva_20||'', tva_2_6:e.tva_2_6||'', tva_5_5:e.tva_5_5||'', imageCount:e.images.length });
+    MONEY_KEYS.forEach(k => { sums[k] += e[k] || 0; });
+    const row = ws.addRow({
+      id:e.id, date:formatDateFR(e.mois), description:e.description, client:e.client, projet:e.projet, categorie:e.categorie,
+      ...Object.fromEntries(MONEY_KEYS.map(k => [k, e[k] ? round2(e[k]) : ''])),
+      commentaire:e.commentaire, imageCount:e.images.length,
+    });
     if (i%2===1) row.eachCell(cell => { cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:BL2}}; });
-    ['transport','repas','totalTTC','totalHT','tva_10','tva_20','tva_2_6','tva_5_5'].forEach(k => { const c=row.getCell(k); if(typeof e[k]==='number'&&e[k]!==0) c.numFmt=money; });
+    MONEY_KEYS.forEach(k => { row.getCell(k).numFmt = money; });
     row.getCell('imageCount').alignment = { horizontal:'center' };
     row.eachCell(cell => { cell.border = border; });
   });
 
-  const tr = ws.addRow({ id:'TOTAL', transport:sumT, repas:sumR, totalTTC:sumTTC, totalHT:sumHT, tva_10:s10, tva_20:s20, tva_2_6:s26, tva_5_5:s55 });
+  const tr = ws.addRow({ id:'TOTAL', ...Object.fromEntries(MONEY_KEYS.map(k => [k, round2(sums[k])])) });
   tr.eachCell(cell => { cell.font={bold:true,color:{argb:DARK}}; cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFe8e8e4'}}; cell.border=border; });
-  ['transport','repas','totalTTC','totalHT','tva_10','tva_20','tva_2_6','tva_5_5'].forEach(k => tr.getCell(k).numFmt=money);
+  MONEY_KEYS.forEach(k => tr.getCell(k).numFmt=money);
 
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="NDF_${new Date().toISOString().slice(0,10)}.xlsx"`);
@@ -391,7 +386,7 @@ app.get('/api/export/pdf', h(async (req, res) => {
   doc.fillColor('#0a0a0a').fontSize(13).font('Helvetica-Bold').text('Récapitulatif', 40, y);
   y += 22;
 
-  const C = { id:{x:35,w:25}, desc:{x:63,w:140}, cat:{x:206,w:60}, mois:{x:269,w:45}, montant:{x:317,w:55}, ttc:{x:375,w:50}, ht:{x:428,w:50}, tva:{x:481,w:50} };
+  const C = { id:{x:35,w:25}, desc:{x:63,w:195}, cat:{x:261,w:70}, mois:{x:334,w:50}, ttc:{x:387,w:60}, ht:{x:450,w:55}, tva:{x:508,w:50} };
   const ROW_H = 16;
   doc.rect(35,y-2,W-70,ROW_H).fill('#1a1a18');
   doc.fillColor('white').fontSize(7.5).font('Helvetica-Bold');
@@ -399,29 +394,26 @@ app.get('/api/export/pdf', h(async (req, res) => {
   doc.text('Description',C.desc.x,  y, {width:C.desc.w});
   doc.text('Catégorie', C.cat.x,    y, {width:C.cat.w});
   doc.text('Date',      C.mois.x,   y, {width:C.mois.w});
-  doc.text('Montant',   C.montant.x,y, {width:C.montant.w, align:'right'});
   doc.text('TTC',       C.ttc.x,    y, {width:C.ttc.w,     align:'right'});
   doc.text('HT',        C.ht.x,     y, {width:C.ht.w,      align:'right'});
   doc.text('TVA',       C.tva.x,    y, {width:C.tva.w,     align:'right'});
 
-  let sumTTC=0, sumHT=0;
+  let sumTTC=0, sumHT=0, sumTVA=0;
   expenses.forEach((e,i) => {
     y += ROW_H;
     if (y>doc.page.height-60) { doc.addPage(); y=40; }
     if (i%2===0) doc.rect(35,y-2,W-70,ROW_H).fill('#f4f4f4');
     doc.fillColor('#0a0a0a').fontSize(7).font('Helvetica');
     const label   = [e.description,e.client].filter(Boolean).join(' / ');
-    const montant = (e.transport||e.repas||0).toFixed(2);
-    const tva     = (e.tva_10+e.tva_20+e.tva_2_6+e.tva_5_5).toFixed(2);
+    const tva     = (e.totalTVA||0).toFixed(2);
     doc.text(String(e.id),               C.id.x,      y, {width:C.id.w,      lineBreak:false});
     doc.text(label||'—',                 C.desc.x,    y, {width:C.desc.w,    lineBreak:false});
     doc.text(e.categorie||'—',           C.cat.x,     y, {width:C.cat.w,     lineBreak:false});
-    doc.text(e.mois||'—',                C.mois.x,    y, {width:C.mois.w,    lineBreak:false});
-    doc.text(montant+' €',               C.montant.x, y, {width:C.montant.w, align:'right', lineBreak:false});
+    doc.text(formatDateFR(e.mois)||'—',  C.mois.x,    y, {width:C.mois.w,    lineBreak:false});
     doc.text(e.totalTTC.toFixed(2)+' €', C.ttc.x,     y, {width:C.ttc.w,    align:'right', lineBreak:false});
     doc.text(e.totalHT.toFixed(2)+' €',  C.ht.x,      y, {width:C.ht.w,     align:'right', lineBreak:false});
     doc.text(tva+' €',                   C.tva.x,     y, {width:C.tva.w,     align:'right', lineBreak:false});
-    sumTTC+=e.totalTTC; sumHT+=e.totalHT;
+    sumTTC+=e.totalTTC; sumHT+=e.totalHT; sumTVA+=e.totalTVA||0;
   });
 
   y += ROW_H+4;
@@ -430,6 +422,7 @@ app.get('/api/export/pdf', h(async (req, res) => {
   doc.text('TOTAL',                  C.id.x,  y, {width:200,        lineBreak:false});
   doc.text(sumTTC.toFixed(2)+' €',   C.ttc.x, y, {width:C.ttc.w,   align:'right', lineBreak:false});
   doc.text(sumHT.toFixed(2)+' €',    C.ht.x,  y, {width:C.ht.w,    align:'right', lineBreak:false});
+  doc.text(sumTVA.toFixed(2)+' €',   C.tva.x, y, {width:C.tva.w,   align:'right', lineBreak:false});
 
   for (const e of expenses) {
     if (!e.images.length) continue;
@@ -440,13 +433,17 @@ app.get('/api/export/pdf', h(async (req, res) => {
     const label = [e.description,e.client,e.projet].filter(Boolean).join(' — ')||`NDF #${e.id}`;
     doc.text(label, 40, 26, {width:W-80});
     doc.fontSize(9).font('Helvetica');
-    const catLabel = e.categorie ? `${e.categorie}: ${(e.transport||e.repas||0).toFixed(2)} €` : `Transport: ${e.transport.toFixed(2)} €  |  Repas: ${e.repas.toFixed(2)} €`;
+    const catLabel = `${e.categorie||'Dépense'} du ${formatDateFR(e.mois)} : ${(e.montant||0).toFixed(2)} €`;
     doc.text(`${catLabel}  |  TTC: ${e.totalTTC.toFixed(2)} €  |  HT: ${e.totalHT.toFixed(2)} €`, 40, 48, {width:W-80});
     const parts=[];
     if(e.tva_2_6) parts.push(`TVA 2,6%: ${e.tva_2_6.toFixed(2)} €`);
     if(e.tva_5_5) parts.push(`TVA 5,5%: ${e.tva_5_5.toFixed(2)} €`);
     if(e.tva_10)  parts.push(`TVA 10%: ${e.tva_10.toFixed(2)} €`);
     if(e.tva_20)  parts.push(`TVA 20%: ${e.tva_20.toFixed(2)} €`);
+    if(e.tva_autre) {
+      const rates = (e.vatLines||[]).map(l => Number(l.rate)).filter(r => ![20,10,5.5,2.6].includes(r));
+      parts.push(`TVA ${rates.length ? rates.map(r => String(r).replace('.', ',')+'%').join('/') : 'autre'}: ${e.tva_autre.toFixed(2)} €`);
+    }
     if(parts.length) doc.text(parts.join('  |  '), 40, 62, {width:W-80});
 
     let imgY=95;
@@ -468,15 +465,25 @@ app.get('/api/export/pdf', h(async (req, res) => {
 
 // ── Erreurs ───────────────────────────────────────────────
 app.use((err, req, res, next) => {
-  console.error(err);
   if (res.headersSent) return res.end();
-  const status = err instanceof multer.MulterError || err.message === 'Images uniquement' || err.message === 'Fichier Excel uniquement' ? 400 : 500;
-  res.status(status).json({ error: err.message });
+  const client = err instanceof ValidationError || err instanceof multer.MulterError
+    || err.message === 'Images uniquement' || err.message === 'Fichier Excel uniquement';
+  if (!client) console.error(err);
+  res.status(client ? 400 : 500).json({ error: client ? err.message : 'Erreur serveur' });
 });
 
 // ── Démarrage ─────────────────────────────────────────────
-db.init()
-  .then(() => app.listen(PORT, () => console.log(`NDF App v2 : http://localhost:${PORT}`)))
-  .catch(err => { console.error('Connexion PostgreSQL impossible :', err.message); process.exit(1); });
+async function start(port = PORT) {
+  await db.init();
+  return new Promise(resolve => {
+    const server = app.listen(port, () => resolve(server));
+  });
+}
 
-module.exports = app;
+if (require.main === module) {
+  start()
+    .then(server => console.log(`NDF App v2 : http://localhost:${server.address().port}`))
+    .catch(err => { console.error('Connexion PostgreSQL impossible :', err.message); process.exit(1); });
+}
+
+module.exports = { app, start, UPLOAD_DIR };

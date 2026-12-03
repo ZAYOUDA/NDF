@@ -1,0 +1,225 @@
+// Tests d'intégration de l'API contre une vraie base PostgreSQL.
+// TEST_DATABASE_URL doit pointer vers une base DÉDIÉE aux tests : elle est vidée à chaque lancement.
+const test   = require('node:test');
+const assert = require('node:assert/strict');
+const fs     = require('fs');
+const os     = require('os');
+const path   = require('path');
+
+const DB_URL = process.env.TEST_DATABASE_URL;
+if (!DB_URL) {
+  test('API (ignoré : TEST_DATABASE_URL non défini)', { skip: true }, () => {});
+  return;
+}
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ndf-test-'));
+process.env.DATABASE_URL   = DB_URL;
+process.env.UPLOAD_DIR     = path.join(TMP, 'uploads');
+process.env.APP_PASSWORD   = 'mot-de-passe-test';
+process.env.SESSION_SECRET = 'x'.repeat(64);
+
+const ExcelJS = require('exceljs');
+const db = require('../db');
+const { start } = require('../server');
+
+// PNG 1×1 valide
+const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8cfc0000003010100c9fe92ef0000000049454e44ae426082', 'hex');
+
+let server, base, cookie = '';
+
+async function req(method, url, { form, json, auth = true } = {}) {
+  const headers = {};
+  if (auth && cookie) headers.cookie = cookie;
+  let body;
+  if (json) { headers['content-type'] = 'application/json'; body = JSON.stringify(json); }
+  if (form) {
+    body = new FormData();
+    for (const [k, v] of Object.entries(form)) {
+      for (const item of [].concat(v)) body.append(k, item);
+    }
+  }
+  return fetch(base + url, { method, headers, body, redirect: 'manual' });
+}
+const img = (name = 'ticket.png', type = 'image/png') => new File([PNG], name, { type });
+const expense = (extra = {}) => ({ mois: '2026-11-05', categorie: 'Repas', montant: '30', vatLines: '[]', ...extra });
+
+test.before(async () => {
+  await db.pool.query('DROP TABLE IF EXISTS expenses');
+  server = await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+test.after(async () => {
+  server?.close();
+  await db.pool.end();
+  fs.rmSync(TMP, { recursive: true, force: true });
+});
+
+test('accès refusé sans connexion', async () => {
+  assert.equal((await req('GET', '/api/expenses', { auth: false })).status, 401);
+  const page = await req('GET', '/', { auth: false });
+  assert.equal(page.status, 302);
+  assert.equal(page.headers.get('location'), '/login.html');
+  assert.equal((await req('GET', '/login.html', { auth: false })).status, 200);
+});
+
+test('connexion : mauvais puis bon mot de passe', async () => {
+  assert.equal((await req('POST', '/api/login', { json: { password: 'faux' }, auth: false })).status, 401);
+  const ok = await req('POST', '/api/login', { json: { password: 'mot-de-passe-test' }, auth: false });
+  assert.equal(ok.status, 200);
+  cookie = ok.headers.get('set-cookie').split(';')[0];
+  assert.equal((await req('GET', '/api/expenses')).status, 200);
+});
+
+test('cookie falsifié refusé', async () => {
+  const res = await fetch(base + '/api/expenses', { headers: { cookie: `ndf_session=${Date.now() + 1e9}.abcdef` } });
+  assert.equal(res.status, 401);
+});
+
+test('toutes les catégories enregistrent leur montant (bug v1)', async () => {
+  for (const categorie of ['Transport', 'Repas', 'Hébergement', 'Carburant', 'Fournitures', 'Formation', 'Communication', 'Autre']) {
+    const res = await req('POST', '/api/expenses', { form: expense({ categorie, montant: '120', vatLines: '[{"rate":20,"ttc":120}]' }) });
+    assert.equal(res.status, 200, categorie);
+    const e = await res.json();
+    assert.equal(e.montant, 120, categorie);
+    assert.equal(e.totalTTC, 120, categorie);
+    assert.equal(e.totalHT, 100, categorie);
+    assert.equal(e.tva_20, 20, categorie);
+  }
+  const all = await (await req('GET', '/api/expenses')).json();
+  assert.equal(all.length, 8);
+  assert.equal(all.filter(e => e.categorie === 'Carburant')[0].transport, 120);
+});
+
+test('taux de TVA manuel', async () => {
+  const res = await req('POST', '/api/expenses', { form: expense({ montant: '108,50', vatLines: '[{"rate":8.5,"ttc":108.5}]' }) });
+  const e = await res.json();
+  assert.equal(e.tva_autre, 8.5);
+  assert.equal(e.totalTVA, 8.5);
+  assert.equal(e.totalHT, 100);
+  assert.deepEqual(e.vatLines, [{ rate: 8.5, ttc: 108.5 }]);
+});
+
+test('TVA partielle et multi-taux', async () => {
+  const e = await (await req('POST', '/api/expenses', {
+    form: expense({ montant: '80', vatLines: JSON.stringify([{ rate: 10, ttc: 33 }, { rate: 20, ttc: 24 }]) }),
+  })).json();
+  assert.equal(e.tva_10, 3);
+  assert.equal(e.tva_20, 4);
+  assert.equal(e.totalHT, 73);
+});
+
+test('validation : 400 avec un message clair, aucune image conservée', async () => {
+  const before = fs.readdirSync(process.env.UPLOAD_DIR).length;
+  const cases = [
+    [expense({ mois: '' }), /Date/],
+    [expense({ categorie: '' }), /Catégorie/],
+    [expense({ montant: '' }), /Montant/],
+    [expense({ vatLines: '[{"rate":-3,"ttc":10}]' }), /Taux/],
+    [expense({ vatLines: '[{"rate":20,"ttc":99}]' }), /dépassent/],
+  ];
+  for (const [form, re] of cases) {
+    const res = await req('POST', '/api/expenses', { form: { ...form, images: img() } });
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).error, re);
+  }
+  assert.equal(fs.readdirSync(process.env.UPLOAD_DIR).length, before);
+});
+
+test('fichier non image refusé', async () => {
+  const res = await req('POST', '/api/expenses', { form: { ...expense(), images: new File(['x'], 'a.txt', { type: 'text/plain' }) } });
+  assert.equal(res.status, 400);
+});
+
+test('justificatifs : ajout, affichage, retrait, suppression', async () => {
+  const e = await (await req('POST', '/api/expenses', { form: { ...expense(), images: [img('a.png'), img('a.png')] } })).json();
+  assert.equal(e.images.length, 2, 'deux photos de même nom sont bien gardées');
+  assert.equal((await req('GET', e.images[0])).status, 200);
+  assert.equal((await req('GET', e.images[0], { auth: false })).status, 401, 'images protégées par le login');
+
+  const upd = await (await req('PUT', `/api/expenses/${e.id}`, {
+    form: { ...expense({ montant: '35' }), removeImages: JSON.stringify([e.images[0]]), images: img('b.jpg', 'image/jpeg') },
+  })).json();
+  assert.equal(upd.montant, 35);
+  assert.equal(upd.images.length, 2);
+  assert.ok(!upd.images.includes(e.images[0]));
+  assert.ok(!fs.existsSync(path.join(process.env.UPLOAD_DIR, path.basename(e.images[0]))));
+
+  await req('DELETE', `/api/expenses/${e.id}`);
+  for (const u of upd.images) assert.ok(!fs.existsSync(path.join(process.env.UPLOAD_DIR, path.basename(u))));
+});
+
+test("impossible de supprimer un fichier hors de la dépense", async () => {
+  const victim = path.join(TMP, 'victime.txt');
+  fs.writeFileSync(victim, 'ne pas supprimer');
+  const other = await (await req('POST', '/api/expenses', { form: { ...expense(), images: img() } })).json();
+  const e = await (await req('POST', '/api/expenses', { form: expense() })).json();
+  await req('PUT', `/api/expenses/${e.id}`, {
+    form: { ...expense(), removeImages: JSON.stringify(['/uploads/../victime.txt', '../victime.txt', other.images[0]]) },
+  });
+  assert.ok(fs.existsSync(victim));
+  assert.ok(fs.existsSync(path.join(process.env.UPLOAD_DIR, path.basename(other.images[0]))));
+});
+
+test('modification : 404 si la dépense n’existe pas', async () => {
+  assert.equal((await req('PUT', '/api/expenses/999999', { form: expense() })).status, 404);
+});
+
+test('exports Excel et PDF filtrés par mois', async () => {
+  await req('POST', '/api/expenses', { form: expense({ mois: '2026-10-15', description: 'Octobre', montant: '11', vatLines: '[{"rate":10,"ttc":11}]' }) });
+  const xl = await req('GET', '/api/export/excel?mois[]=2026-10');
+  assert.equal(xl.status, 200);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(Buffer.from(await xl.arrayBuffer()));
+  const ws = wb.worksheets[0];
+  assert.equal(ws.rowCount, 3, 'en-tête + 1 dépense + total');
+  const col = name => ws.getRow(1).values.indexOf(name);
+  assert.equal(ws.getRow(2).getCell(col('Description')).value, 'Octobre');
+  assert.equal(ws.getRow(2).getCell(col('Date')).value, '15/10/2026');
+  assert.equal(ws.getRow(2).getCell(col('TOTAL HT')).value, 10);
+  assert.equal(ws.getRow(3).getCell(col('TVA 10%')).value, 1);
+
+  const pdf = await req('GET', '/api/export/pdf?mois[]=2026-11');
+  assert.equal(pdf.status, 200);
+  assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), '%PDF');
+});
+
+test('import Excel : montants et TVA reconstitués', async () => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('NDF');
+  ws.addRow(['', '#', 'Description / Client / Projet', 'Transport', 'Repas', 'Commentaire', 'Total TTC', 'Total HT', 'TVA 10%', 'TVA 20%']);
+  ws.addRow(['', 1, new Date('2026-09-03'), 0, 44, 'Déjeuner', 44, 40, 4, 0]);
+  ws.addRow(['', 2, '04/09/2026', 0, 0, 'Hôtel', 120, 100, 0, 20]);
+  const fd = { file: new File([await wb.xlsx.writeBuffer()], 'ndf.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) };
+  const res = await req('POST', '/api/import/excel', { form: fd });
+  assert.deepEqual(await res.json(), { imported: 2 });
+
+  const all = await (await req('GET', '/api/expenses')).json();
+  const dej = all.find(e => e.commentaire === 'Déjeuner');
+  assert.equal(dej.mois, '2026-09-03');
+  assert.equal(dej.categorie, 'Repas');
+  assert.deepEqual(dej.vatLines, [{ rate: 10, ttc: 44 }]);
+  const hotel = all.find(e => e.commentaire === 'Hôtel');
+  assert.equal(hotel.montant, 120);
+  assert.equal(hotel.tva_20, 20);
+  assert.equal(hotel.mois, '2026-09-04');
+});
+
+test('import Excel sans fichier : 400', async () => {
+  assert.equal((await req('POST', '/api/import/excel', { form: {} })).status, 400);
+});
+
+test('réparation des dépenses v1 dont le montant était perdu', async () => {
+  const { rows } = await db.pool.query(
+    `INSERT INTO expenses (categorie, mois, vat_lines, total_ttc, montant) VALUES ('Hébergement', '2026-08-01', '[{"rate":10,"ttc":110}]', 0, 0) RETURNING id`);
+  await db.repair();
+  const e = await db.get(rows[0].id);
+  assert.equal(Number(e.montant), 110);
+  assert.equal(Number(e.total_ttc), 110);
+  assert.equal(Number(e.total_ht), 100);
+});
+
+test('déconnexion', async () => {
+  await req('POST', '/api/logout');
+  cookie = '';
+  assert.equal((await req('GET', '/api/expenses')).status, 401);
+});

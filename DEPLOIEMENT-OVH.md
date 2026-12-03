@@ -78,3 +78,14 @@ cd ~/ndf && git pull && docker compose up -d --build
 echo 'DATABASE_URL=postgres://ndf:motdepasse@localhost:5432/ndf' > .env
 npm install && npm start          # sans APP_PASSWORD, pas de login (dev uniquement)
 ```
+
+## Tests
+
+```bash
+# Tests automatiques (calculs + API) — sur une base dédiée, vidée à chaque lancement
+TEST_DATABASE_URL=postgres://ndf:motdepasse@localhost:5432/ndf_test npm test
+
+# Test de l'interface dans un navigateur (app lancée sur une base vide, Playwright installé)
+APP_URL=http://localhost:3000 APP_PASSWORD=... node test/e2e/ui.e2e.js
+```
+Les tests (calculs + API) tournent aussi automatiquement sur GitHub à chaque push.
