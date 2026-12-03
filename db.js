@@ -56,7 +56,7 @@ async function list() {
 }
 
 // Filtres : mois (['2026-11', …]), client ('__societe__' = la société),
-// statut ('a_rembourser' | 'rembourse'), avance (true = avances uniquement)
+// statut ('a_rembourser' | 'rembourse'), avance (true = avances de frais, false = notes de frais)
 async function listFiltered({ mois = [], client = null, statut = null, avance = null } = {}) {
   const where = [], params = [];
   const add = (sql, v) => { params.push(v); where.push(sql.replace('?', `$${params.length}`)); };
@@ -66,6 +66,7 @@ async function listFiltered({ mois = [], client = null, statut = null, avance = 
   if (statut === 'a_rembourser') where.push('rembourse = false');
   if (statut === 'rembourse')    where.push('rembourse = true');
   if (avance === true)           where.push('avance = true');
+  if (avance === false)          where.push('avance = false');
   const { rows } = await pool.query(
     `SELECT * FROM expenses ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY mois, id`, params);
   return rows;

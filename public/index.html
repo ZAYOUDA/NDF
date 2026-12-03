@@ -179,6 +179,10 @@
   .seg { display: flex; background: var(--bg); border-radius: 9px; padding: 3px; gap: 3px; }
   .seg-btn { flex: 1; min-height: 38px; border: none; border-radius: 7px; background: transparent; font-size: 13px; color: #555; cursor: pointer; padding: 4px 10px; }
   .seg-btn.active { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .seg-type .seg-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 48px; }
+  .seg-type .seg-btn b { font-weight: 600; }
+  .seg-type .seg-btn small { font-size: 11px; color: #888; font-weight: 400; }
+  .seg-type #typAv.active { background: #FDF1E7; color: #8A3D04; }
   .chk-line { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 0.5px solid #e0e0e0; border-radius: 8px; cursor: pointer; font-size: 13px; }
   .chk-line input { width: 17px; height: 17px; margin-top: 1px; accent-color: var(--ink); flex-shrink: 0; }
   .chk-line small { color: #777; font-size: 12px; }
@@ -298,7 +302,7 @@
       <option value="a_rembourser">À rembourser</option>
       <option value="rembourse">Remboursées</option>
     </select>
-    <label class="chk"><input type="checkbox" id="fltAvance" onchange="render()"> Avances société</label>
+    <select id="fltType" onchange="render()" aria-label="Filtrer par type"><option value="">Notes de frais et avances</option><option value="ndf">Notes de frais</option><option value="avance">Avances de frais</option></select>
     <span class="spacer"></span>
     <button class="btn-bulk" id="btnBulk" hidden onclick="bulkRembourse()"></button>
   </div>
@@ -306,7 +310,7 @@
   <div class="stats">
     <div class="stat"><div class="lbl">Dépenses</div><div class="val" id="sCount">—</div><div class="sub" id="sCountSub">&nbsp;</div></div>
     <div class="stat"><div class="lbl">Total TTC</div><div class="val" id="sTTC">—</div><div class="sub" id="sCats">&nbsp;</div></div>
-    <div class="stat"><div class="lbl">À rembourser</div><div class="val" id="sDu">—</div><div class="sub" id="sDuSub">&nbsp;</div></div>
+    <div class="stat"><div class="lbl">À me rembourser</div><div class="val" id="sDu">—</div><div class="sub" id="sDuSub">&nbsp;</div></div>
     <div class="stat"><div class="lbl">TVA récupérable</div><div class="val" id="sTVA">—</div><div class="sub" id="sTVASub">&nbsp;</div></div>
   </div>
 
@@ -346,6 +350,10 @@
       <div class="form-error" id="formError" hidden></div>
 
       <div class="sec">
+        <div class="seg seg-type" role="group" aria-label="Type de dépense">
+          <button type="button" class="seg-btn" id="typNdf" onclick="setType(false)"><b>Note de frais</b><small>mes frais</small></button>
+          <button type="button" class="seg-btn" id="typAv" onclick="setType(true)"><b>Avance de frais</b><small>payée pour la société</small></button>
+        </div>
         <div class="grid g3">
           <div class="f" id="fDateWrap">
             <label for="fMois">Date <span class="req">*</span></label>
@@ -372,8 +380,6 @@
           <div class="f" id="fClientWrap" hidden><label for="fClient">Client <span class="req">*</span></label><input type="text" id="fClient" list="clientsList" placeholder="Nom du client" autocomplete="off"></div>
           <div class="f"><label for="fProjet">Projet</label><input type="text" id="fProjet" list="projetsList" placeholder="Nom du projet / de la mission"></div>
         </div>
-        <label class="chk-line"><input type="checkbox" id="fAvance">
-          <span><b>Avance pour la société</b><br><small>Vol, hôtel… payé de ma poche pour une mission</small></span></label>
         <datalist id="clientsList"></datalist>
         <datalist id="projetsList"></datalist>
       </div>
@@ -463,7 +469,7 @@
       <div class="grid g2">
         <div class="f"><label for="expStatut">Remboursement</label>
           <select id="expStatut"><option value="">Toutes</option><option value="a_rembourser">À rembourser</option><option value="rembourse">Remboursées</option></select></div>
-        <label class="chk-line" style="align-self:end"><input type="checkbox" id="expAvance"><span>Avances société uniquement</span></label>
+        <div class="f"><label for="expType">Type</label><select id="expType"><option value="">Notes de frais et avances</option><option value="ndf">Notes de frais</option><option value="avance">Avances de frais</option></select></div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center">
         <span style="font-size:12px;color:#666">Mois à inclure</span>
@@ -598,21 +604,23 @@ function renderFilters() {
   if (sel.value !== current) sel.value = '';
   sel.classList.toggle('on', !!sel.value);
   $('fltStatut').classList.toggle('on', !!$('fltStatut').value);
+  $('fltType').classList.toggle('on', !!$('fltType').value);
 }
 
 function filtered() {
   const q = $('search').value.trim().toLowerCase();
-  const imp = $('fltImput').value, statut = $('fltStatut').value, avOnly = $('fltAvance').checked;
+  const imp = $('fltImput').value, statut = $('fltStatut').value, type = $('fltType').value;
   return expenses.filter(e => {
     if (currentMois && dateToMois(e.mois) !== currentMois) return false;
     if (imp === '__societe__' && e.client) return false;
     if (imp && imp !== '__societe__' && e.client !== imp) return false;
     if (statut === 'a_rembourser' && e.rembourse) return false;
     if (statut === 'rembourse' && !e.rembourse) return false;
-    if (avOnly && !e.avance) return false;
+    if (type === 'avance' && !e.avance) return false;
+    if (type === 'ndf' && e.avance) return false;
     if (!q) return true;
     return [e.description, e.imputation, e.projet, e.categorie, e.commentaire, formatDate(e.mois), String(e.montant),
-            e.avance ? 'avance' : '', e.rembourse ? 'remboursée' : 'à rembourser']
+            e.avance ? 'avance de frais' : 'note de frais', e.rembourse ? 'remboursée' : 'à rembourser']
       .some(v => String(v || '').toLowerCase().includes(q));
   });
 }
@@ -643,10 +651,10 @@ function renderStats(rows) {
   const aRefact = rows.filter(e => e.client).reduce((s, e) => s + e.totalTTC, 0);
   $('sCats').textContent = `HT ${money(sum('totalHT'))}` + (aRefact ? ` · à refacturer ${money(aRefact)}` : '');
   const du = rows.filter(e => !e.rembourse);
-  const duAv = du.filter(e => e.avance).reduce((s, e) => s + e.totalTTC, 0);
-  $('sDu').textContent = money(du.reduce((s, e) => s + e.totalTTC, 0));
-  $('sDuSub').textContent = du.length
-    ? `${du.length} dépense${du.length > 1 ? 's' : ''}${duAv ? ` · dont avances ${money(duAv)}` : ''}` : 'Tout est remboursé';
+  const duAv  = du.filter(e => e.avance).reduce((s, e) => s + e.totalTTC, 0);
+  const duNdf = du.filter(e => !e.avance).reduce((s, e) => s + e.totalTTC, 0);
+  $('sDu').textContent = money(duAv + duNdf);
+  $('sDuSub').textContent = du.length ? `Notes de frais ${money(duNdf)} · Avances ${money(duAv)}` : 'Tout est remboursé';
   const btn = $('btnBulk');
   btn.hidden = !du.length;
   btn.textContent = `✓ Marquer ${du.length > 1 ? `les ${du.length} dépenses affichées` : 'la dépense affichée'} comme remboursée${du.length > 1 ? 's' : ''}`;
@@ -768,6 +776,14 @@ function setImputation(v, silent = false) {
   $('fClientWrap').classList.remove('invalid');
   if (!silent) { dirty = true; if (v === 'client') $('fClient').focus(); }
 }
+function setType(avance, silent = false) {
+  form.avance = !!avance;
+  $('typNdf').classList.toggle('active', !form.avance);
+  $('typAv').classList.toggle('active', form.avance);
+  $('typNdf').setAttribute('aria-pressed', !form.avance);
+  $('typAv').setAttribute('aria-pressed', form.avance);
+  if (!silent) dirty = true;
+}
 function onRembourseToggle(silent = false) {
   const on = $('fRembourse').checked;
   $('fRembLeWrap').hidden = !on;
@@ -795,7 +811,7 @@ function openModal(exp = null, keep = null) {
   $('fClient').value  = exp?.client || keep?.client || '';
   $('fProjet').value  = exp?.projet || keep?.projet || '';
   setImputation(exp ? (exp.client ? 'client' : 'societe') : (keep?.imputation || 'societe'), true);
-  $('fAvance').checked = exp ? !!exp.avance : !!keep?.avance;
+  setType(exp ? exp.avance : keep?.avance, true);
   $('fRembourse').checked = !!exp?.rembourse;
   $('fRembLe').value = exp?.rembourseLe || '';
   onRembourseToggle(true);
@@ -965,7 +981,7 @@ async function saveExpense(andNew) {
   fd.append('description', $('fDesc').value);
   fd.append('imputation',  form.imputation);
   fd.append('client',      form.imputation === 'client' ? $('fClient').value : '');
-  fd.append('avance',      $('fAvance').checked ? '1' : '0');
+  fd.append('avance',      form.avance ? '1' : '0');
   fd.append('rembourse',   $('fRembourse').checked ? '1' : '0');
   fd.append('rembourseLe', $('fRembourse').checked ? $('fRembLe').value : '');
   fd.append('projet',      $('fProjet').value);
@@ -982,7 +998,7 @@ async function saveExpense(andNew) {
     const json = await res.json().catch(() => ({}));
     if (!res.ok) { showFormError(json.error || "Erreur lors de l'enregistrement."); return; }
     const keep = { mois: $('fMois').value, client: $('fClient').value, projet: $('fProjet').value, categorie: form.categorie,
-                   imputation: form.imputation, avance: $('fAvance').checked };
+                   imputation: form.imputation, avance: form.avance };
     toast(form.id ? 'Dépense mise à jour ✓' : 'Dépense ajoutée ✓');
     dirty = false;
     await load();
@@ -1087,7 +1103,7 @@ function openExport(type) {
   $('exportTitle').textContent = type === 'excel' ? 'Exporter en Excel' : 'Exporter en PDF';
   $('expImput').innerHTML = imputationOptions($('fltImput').value, 'Toutes (société et clients)');
   $('expStatut').value = $('fltStatut').value;
-  $('expAvance').checked = $('fltAvance').checked;
+  $('expType').value = $('fltType').value;
   const months = [...new Set(expenses.map(e => dateToMois(e.mois)).filter(Boolean))].sort().reverse();
   const counts = {};
   expenses.forEach(e => { const m = dateToMois(e.mois); if (m) counts[m] = (counts[m] || 0) + 1; });
@@ -1109,7 +1125,7 @@ function doExport() {
   selected.forEach(m => qs.append('mois[]', m));
   if ($('expImput').value) qs.set('client', $('expImput').value);
   if ($('expStatut').value) qs.set('statut', $('expStatut').value);
-  if ($('expAvance').checked) qs.set('avance', '1');
+  if ($('expType').value) qs.set('avance', $('expType').value === 'avance' ? '1' : '0');
   window.location.href = `/api/export/${exportType}?${qs}`;
   closeExport();
 }

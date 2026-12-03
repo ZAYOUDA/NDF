@@ -160,7 +160,8 @@ function exportFilters(q) {
   const mois = [].concat(q['mois[]'] || q.mois || []).filter(m => /^\d{4}-\d{2}$/.test(m));
   const client = typeof q.client === 'string' && q.client ? q.client : null;
   const statut = ['a_rembourser', 'rembourse'].includes(q.statut) ? q.statut : null;
-  const avance = q.avance === '1' || q.avance === 'true' ? true : null;
+  // avance : 1 = avances de frais seulement, 0 = notes de frais seulement
+  const avance = ['1', 'true'].includes(q.avance) ? true : ['0', 'false'].includes(q.avance) ? false : null;
   return { mois, client, statut, avance };
 }
 
@@ -173,7 +174,8 @@ function exportLabel(f) {
   if (f.client) parts.push(f.client === '__societe__' ? SOCIETE : f.client);
   if (f.statut === 'a_rembourser') parts.push('à rembourser');
   if (f.statut === 'rembourse') parts.push('remboursées');
-  if (f.avance) parts.push('avances société');
+  if (f.avance === true) parts.push('avances de frais');
+  if (f.avance === false) parts.push('notes de frais');
   return parts.join(' · ');
 }
 
@@ -337,7 +339,7 @@ app.get('/api/export/excel', h(async (req, res) => {
     { header: 'Description',        key: 'description', width: 24 },
     { header: 'Imputation',         key: 'imputation',  width: 18 },
     { header: 'Projet',             key: 'projet',      width: 18 },
-    { header: 'Avance société',     key: 'avance',      width: 10 },
+    { header: 'Type',               key: 'type',        width: 15 },
     { header: 'Catégorie',          key: 'categorie',   width: 14 },
     { header: 'TOTAL TTC',          key: 'totalTTC',    width: 14 },
     { header: 'TOTAL HT',           key: 'totalHT',     width: 14 },
@@ -370,7 +372,7 @@ app.get('/api/export/excel', h(async (req, res) => {
     MONEY_KEYS.forEach(k => { sums[k] += e[k] || 0; });
     const row = ws.addRow({
       id:e.id, date:formatDateFR(e.mois), description:e.description, imputation:e.imputation, projet:e.projet,
-      avance:e.avance ? 'Oui' : '', categorie:e.categorie,
+      type:e.avance ? 'Avance de frais' : 'Note de frais', categorie:e.categorie,
       ...Object.fromEntries(MONEY_KEYS.map(k => [k, e[k] ? round2(e[k]) : ''])),
       rembourse:e.rembourse ? 'Oui' : 'Non', rembourseLe:formatDateFR(e.rembourseLe),
       commentaire:e.commentaire, imageCount:e.images.length,
@@ -393,8 +395,11 @@ app.get('/api/export/excel', h(async (req, res) => {
     { header: 'TOTAL TTC',      key: 'ttc',        width: 14 },
     { header: 'TOTAL HT',       key: 'ht',         width: 14 },
     { header: 'TVA',            key: 'tva',        width: 12 },
-    { header: 'Dont avances',   key: 'avances',    width: 14 },
-    { header: 'À rembourser',   key: 'du',         width: 14 },
+    { header: 'Notes de frais',        key: 'ndf',     width: 15 },
+    { header: 'Avances de frais',      key: 'avances', width: 16 },
+    { header: 'NDF à rembourser',      key: 'duNdf',   width: 17 },
+    { header: 'Avances à rembourser',  key: 'duAv',    width: 20 },
+    { header: 'Total à rembourser',    key: 'du',      width: 18 },
   ];
   syn.getRow(1).eachCell(cell => {
     cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:BLUE} };
@@ -403,18 +408,19 @@ app.get('/api/export/excel', h(async (req, res) => {
   });
   const groups = new Map();
   for (const e of expenses) {
-    const g = groups.get(e.imputation) || { imputation: e.imputation, count: 0, ttc: 0, ht: 0, tva: 0, avances: 0, du: 0 };
+    const g = groups.get(e.imputation) || { imputation: e.imputation, count: 0, ttc: 0, ht: 0, tva: 0, ndf: 0, avances: 0, duNdf: 0, duAv: 0, du: 0 };
     g.count++; g.ttc += e.totalTTC; g.ht += e.totalHT; g.tva += e.totalTVA;
-    if (e.avance) g.avances += e.totalTTC;
-    if (!e.rembourse) g.du += e.totalTTC;
+    g[e.avance ? 'avances' : 'ndf'] += e.totalTTC;
+    if (!e.rembourse) { g.du += e.totalTTC; g[e.avance ? 'duAv' : 'duNdf'] += e.totalTTC; }
     groups.set(e.imputation, g);
   }
   // La société d'abord, puis les clients par ordre alphabétique
   const sorted = [...groups.values()].sort((a, b) =>
     (a.imputation === SOCIETE ? -1 : b.imputation === SOCIETE ? 1 : a.imputation.localeCompare(b.imputation)));
   for (const g of sorted) {
-    const r = syn.addRow({ ...g, ttc: round2(g.ttc), ht: round2(g.ht), tva: round2(g.tva), avances: round2(g.avances), du: round2(g.du) });
-    ['ttc','ht','tva','avances','du'].forEach(k => { r.getCell(k).numFmt = money; });
+    const SUMS = ['ttc','ht','tva','ndf','avances','duNdf','duAv','du'];
+    const r = syn.addRow({ ...g, ...Object.fromEntries(SUMS.map(k => [k, round2(g[k])])) });
+    SUMS.forEach(k => { r.getCell(k).numFmt = money; });
     r.eachCell(cell => { cell.border = border; });
   }
 
@@ -484,7 +490,7 @@ app.get('/api/export/pdf', h(async (req, res) => {
     if (y>doc.page.height-60) { doc.addPage(); y=40; }
     if (i%2===0) doc.rect(35,y-2,W-70,ROW_H).fill('#f4f4f4');
     doc.fillColor('#0a0a0a').fontSize(7).font('Helvetica');
-    const label   = [e.description, e.imputation, e.avance ? 'avance' : ''].filter(Boolean).join(' / ');
+    const label   = [e.description, e.imputation, e.avance ? 'avance de frais' : 'note de frais'].filter(Boolean).join(' / ');
     const tva     = (e.totalTVA||0).toFixed(2);
     doc.text(String(e.id),               C.id.x,      y, {width:C.id.w,      lineBreak:false});
     doc.text(label||'—',                 C.desc.x,    y, {width:C.desc.w,    lineBreak:false});
@@ -508,7 +514,7 @@ app.get('/api/export/pdf', h(async (req, res) => {
     if (!e.images.length) continue;
     doc.addPage();
     doc.rect(0,0,W,80).fill('#1a1a18');
-    doc.fillColor('#aaa').fontSize(9).font('Helvetica').text(`NDF #${e.id}${e.avance ? ' · Avance pour la société' : ''} · ${e.rembourse ? 'Remboursée le ' + formatDateFR(e.rembourseLe) : 'Non remboursée'}`, 40, 12, {width:W-80});
+    doc.fillColor('#aaa').fontSize(9).font('Helvetica').text(`NDF #${e.id}${e.avance ? ' · Avance de frais' : ' · Note de frais'} · ${e.rembourse ? 'Remboursée le ' + formatDateFR(e.rembourseLe) : 'Non remboursée'}`, 40, 12, {width:W-80});
     doc.fillColor('white').fontSize(13).font('Helvetica-Bold');
     const label = [e.description, e.imputation, e.projet].filter(Boolean).join(' — ')||`NDF #${e.id}`;
     doc.text(label, 40, 26, {width:W-80});

@@ -116,7 +116,7 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
   await desktop.click('#btnSave');
   assert.match(await desktop.textContent('#formError'), /client de la mission/);
   await desktop.fill('#fClient', 'ACME');
-  await desktop.check('#fAvance');
+  await desktop.click('#typAv');
   await desktop.click('#btnSave');
   await desktop.waitForSelector('#overlay.open', { state: 'detached' });
   const vol = desktop.locator('#tbody tr:has-text("Vol Paris")');
@@ -124,15 +124,17 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
   assert.match(await vol.textContent(), /Avance/);
   assert.match(await desktop.textContent('#tbody tr:has-text("Hôtel")'), /Datatilt/);
   assert.equal(await desktop.textContent('#sDu'), '667,00 €');
-  assert.match(await desktop.textContent('#sDuSub'), /dont avances 400,00 €/);
+  assert.match(await desktop.textContent('#sDuSub'), /Notes de frais 267,00 € · Avances 400,00 €/);
   await desktop.selectOption('#fltImput', 'ACME');
   assert.equal(await desktop.locator('#tbody tr').count(), 1);
   await desktop.selectOption('#fltImput', '__societe__');
   assert.equal(await desktop.locator('#tbody tr').count(), 2);
   await desktop.selectOption('#fltImput', '');
-  await desktop.check('#fltAvance');
+  await desktop.selectOption('#fltType', 'avance');
   assert.equal(await desktop.locator('#tbody tr').count(), 1);
-  await desktop.uncheck('#fltAvance');
+  await desktop.selectOption('#fltType', 'ndf');
+  assert.equal(await desktop.locator('#tbody tr').count(), 2);
+  await desktop.selectOption('#fltType', '');
 
   // 10. Remboursement : bascule sur une ligne, puis en lot
   await desktop.click('#tbody tr:has-text("Hôtel") .remb');
@@ -147,7 +149,7 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
   assert.equal(await desktop.locator('#tbody .remb.oui').count(), 3);
   await desktop.click('#tbody tr:has-text("Vol Paris")');
   assert.ok(await desktop.isChecked('#fRembourse'));
-  assert.ok(await desktop.isChecked('#fAvance'));
+  assert.match(await desktop.getAttribute('#typAv', 'class'), /active/);
   assert.equal(await desktop.inputValue('#fRembLe'), new Date().toISOString().slice(0, 10));
   if (SHOTS) await desktop.screenshot({ path: `${SHOTS}/form-imputation.png` });
   await desktop.click('.modal-foot .btn-cancel >> nth=0');

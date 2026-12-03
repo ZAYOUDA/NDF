@@ -257,8 +257,13 @@ test('imputation, avance, remboursement : enregistrement et filtres d’export',
   const syn = wb.getWorksheet('Par client');
   assert.equal(syn.getRow(2).getCell(1).value, 'ACME');
   assert.equal(syn.getRow(2).getCell(3).value, 670, 'TTC ACME');
-  assert.equal(syn.getRow(2).getCell(6).value, 670, 'dont avances');
-  assert.equal(syn.getRow(2).getCell(7).value, 450, 'à rembourser');
+  const synCol = h => syn.getRow(1).values.indexOf(h);
+  assert.equal(syn.getRow(2).getCell(synCol('Notes de frais')).value, 0);
+  assert.equal(syn.getRow(2).getCell(synCol('Avances de frais')).value, 670);
+  assert.equal(syn.getRow(2).getCell(synCol('Avances à rembourser')).value, 450);
+  assert.equal(syn.getRow(2).getCell(synCol('Total à rembourser')).value, 450);
+  const ws = wb.worksheets[0], typeCol = ws.getRow(1).values.indexOf('Type');
+  assert.equal(ws.getRow(2).getCell(typeCol).value, 'Avance de frais');
 
   ({ wb } = await load('mois[]=2026-07&client=__societe__'));
   assert.deepEqual(descs(wb.worksheets[0]), ['Fournitures bureau']);
@@ -270,6 +275,11 @@ test('imputation, avance, remboursement : enregistrement et filtres d’export',
 
   ({ wb } = await load('mois[]=2026-07&avance=1'));
   assert.deepEqual(descs(wb.worksheets[0]), ['Hôtel mission', 'Vol mission']);
+  ({ wb } = await load('mois[]=2026-07&avance=0'));
+  assert.deepEqual(descs(wb.worksheets[0]), ['Fournitures bureau', 'Taxi']);
+  const synNdf = wb.getWorksheet('Par client');
+  const col = h => synNdf.getRow(1).values.indexOf(h);
+  assert.equal(synNdf.getRow(2).getCell(col('NDF à rembourser')).value, 100, 'Datatilt');
 
   const pdf = await req('GET', '/api/export/pdf?mois[]=2026-07&client=Beta%20Corp');
   assert.equal(pdf.status, 200);
