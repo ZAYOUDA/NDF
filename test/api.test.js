@@ -170,13 +170,28 @@ test('exports Excel et PDF filtrés par mois', async () => {
   assert.equal(xl.status, 200);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(Buffer.from(await xl.arrayBuffer()));
+  assert.equal(wb.worksheets.length, 1, 'une seule feuille par défaut');
   const ws = wb.worksheets[0];
+  assert.equal(ws.name, 'Notes de Frais');
+  // Format de la comptabilité : colonnes identiques à la v1
+  assert.deepEqual(ws.getRow(1).values.slice(1), ['ID', 'Description', 'Client', 'Projet', 'Catégorie', 'Date',
+    'Transport (TTC)', 'Repas (TTC)', 'Commentaire', 'TOTAL TTC', 'TOTAL HT',
+    'TVA 10% (Montant)', 'TVA 20% (Montant)', 'TVA 2,6% (Montant)', 'TVA 5,5% (Montant)', 'Justificatifs']);
   assert.equal(ws.rowCount, 3, 'en-tête + 1 dépense + total');
   const col = name => ws.getRow(1).values.indexOf(name);
   assert.equal(ws.getRow(2).getCell(col('Description')).value, 'Octobre');
-  assert.equal(ws.getRow(2).getCell(col('Date')).value, '15/10/2026');
+  assert.equal(ws.getRow(2).getCell(col('Date')).value, '2026-10-15');
+  assert.equal(ws.getRow(2).getCell(col('TOTAL TTC')).value, 11);
   assert.equal(ws.getRow(2).getCell(col('TOTAL HT')).value, 10);
-  assert.equal(ws.getRow(3).getCell(col('TVA 10%')).value, 1);
+  assert.equal(ws.getRow(3).getCell(col('TVA 10% (Montant)')).value, 1);
+
+  // Taux manuel : pas de colonne dans le format comptable, reporté dans le commentaire
+  await req('POST', '/api/expenses', { form: expense({ mois: '2026-12-15', description: 'Martinique', categorie: 'Formation', montant: '108.5', commentaire: 'Séminaire', vatLines: '[{"rate":8.5,"ttc":108.5}]' }) });
+  const wb2 = new ExcelJS.Workbook();
+  await wb2.xlsx.load(Buffer.from(await (await req('GET', '/api/export/excel?mois[]=2026-12')).arrayBuffer()));
+  const ws2 = wb2.worksheets[0];
+  assert.equal(ws2.getRow(2).getCell(col('Commentaire')).value, 'Séminaire — TVA 8,5 % : 8,50 €');
+  assert.equal(ws2.getRow(2).getCell(col('TOTAL HT')).value, 100);
 
   const pdf = await req('GET', '/api/export/pdf?mois[]=2026-11');
   assert.equal(pdf.status, 200);
@@ -243,7 +258,7 @@ test('imputation, avance, remboursement : enregistrement et filtres d’export',
 
   // Export Excel filtré sur un client
   const load = async qs => {
-    const res = await req('GET', '/api/export/excel?' + qs);
+    const res = await req('GET', '/api/export/excel?syntheses=1&' + qs);
     assert.equal(res.status, 200);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(await res.arrayBuffer()));
@@ -262,8 +277,8 @@ test('imputation, avance, remboursement : enregistrement et filtres d’export',
   assert.equal(syn.getRow(2).getCell(synCol('Avances de frais')).value, 670);
   assert.equal(syn.getRow(2).getCell(synCol('Avances à rembourser')).value, 450);
   assert.equal(syn.getRow(2).getCell(synCol('Total à rembourser')).value, 450);
-  const ws = wb.worksheets[0], typeCol = ws.getRow(1).values.indexOf('Type');
-  assert.equal(ws.getRow(2).getCell(typeCol).value, 'Avance de frais');
+  const ws = wb.worksheets[0];
+  assert.equal(ws.getRow(2).getCell(ws.getRow(1).values.indexOf('Client')).value, 'ACME');
 
   ({ wb } = await load('mois[]=2026-07&client=__societe__'));
   assert.deepEqual(descs(wb.worksheets[0]), ['Fournitures bureau']);
@@ -316,7 +331,7 @@ test('remboursement par mois', async () => {
   assert.equal(by('2026-09-20').rembourseLe, '2026-09-25', 'date existante conservée');
   assert.equal(by('2026-10-02').rembourse, false, 'les autres mois ne bougent pas');
 
-  const res = await req('GET', '/api/export/excel');
+  const res = await req('GET', '/api/export/excel?syntheses=1');
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(Buffer.from(await res.arrayBuffer()));
   const pm = wb.getWorksheet('Par mois');

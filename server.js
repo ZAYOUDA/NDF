@@ -338,28 +338,25 @@ app.get('/api/export/excel', h(async (req, res) => {
   const BLUE = 'FF1a1a18', BL2 = 'FFf4f4f4', WHITE = 'FFffffff', DARK = 'FF0a0a0a';
   const border = { top:{style:'thin'}, left:{style:'thin'}, bottom:{style:'thin'}, right:{style:'thin'} };
 
+  // Format de la comptabilité (identique à la v1) : ne pas modifier les colonnes
   ws.columns = [
     { header: 'ID',                 key: 'id',          width: 6  },
-    { header: 'Date',               key: 'date',        width: 12 },
-    { header: 'Description',        key: 'description', width: 24 },
-    { header: 'Imputation',         key: 'imputation',  width: 18 },
+    { header: 'Description',        key: 'description', width: 22 },
+    { header: 'Client',             key: 'client',      width: 18 },
     { header: 'Projet',             key: 'projet',      width: 18 },
-    { header: 'Type',               key: 'type',        width: 15 },
     { header: 'Catégorie',          key: 'categorie',   width: 14 },
+    { header: 'Date',               key: 'mois',        width: 12 },
+    { header: 'Transport (TTC)',     key: 'transport',   width: 16 },
+    { header: 'Repas (TTC)',         key: 'repas',       width: 14 },
+    { header: 'Commentaire',        key: 'commentaire', width: 24 },
     { header: 'TOTAL TTC',          key: 'totalTTC',    width: 14 },
     { header: 'TOTAL HT',           key: 'totalHT',     width: 14 },
-    { header: 'TVA 20%',            key: 'tva_20',      width: 12 },
-    { header: 'TVA 10%',            key: 'tva_10',      width: 12 },
-    { header: 'TVA 5,5%',           key: 'tva_5_5',     width: 12 },
-    { header: 'TVA 2,6%',           key: 'tva_2_6',     width: 12 },
-    { header: 'TVA autre taux',     key: 'tva_autre',   width: 14 },
-    { header: 'TVA TOTALE',         key: 'totalTVA',    width: 14 },
-    { header: 'Remboursé',          key: 'rembourse',   width: 11 },
-    { header: 'Remboursé le',       key: 'rembourseLe', width: 12 },
-    { header: 'Commentaire',        key: 'commentaire', width: 28 },
-    { header: 'Justificatifs',      key: 'imageCount',  width: 13 },
+    { header: 'TVA 10% (Montant)',   key: 'tva_10',      width: 16 },
+    { header: 'TVA 20% (Montant)',   key: 'tva_20',      width: 16 },
+    { header: 'TVA 2,6% (Montant)',  key: 'tva_2_6',     width: 16 },
+    { header: 'TVA 5,5% (Montant)',  key: 'tva_5_5',     width: 16 },
+    { header: 'Justificatifs',      key: 'imageCount',  width: 14 },
   ];
-  const MONEY_KEYS = ['totalTTC','totalHT','tva_20','tva_10','tva_5_5','tva_2_6','tva_autre','totalTVA'];
 
   ws.getRow(1).eachCell(cell => {
     cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:BLUE} };
@@ -371,19 +368,20 @@ app.get('/api/export/excel', h(async (req, res) => {
   ws.views = [{ state:'frozen', ySplit:1 }];
 
   const money = '#,##0.00 €';
+  const MONEY_KEYS = ['transport','repas','totalTTC','totalHT','tva_10','tva_20','tva_2_6','tva_5_5'];
   const sums = Object.fromEntries(MONEY_KEYS.map(k => [k, 0]));
 
   expenses.forEach((e,i) => {
     MONEY_KEYS.forEach(k => { sums[k] += e[k] || 0; });
-    const row = ws.addRow({
-      id:e.id, date:formatDateFR(e.mois), description:e.description, imputation:e.imputation, projet:e.projet,
-      type:e.avance ? 'Avance de frais' : 'Note de frais', categorie:e.categorie,
-      ...Object.fromEntries(MONEY_KEYS.map(k => [k, e[k] ? round2(e[k]) : ''])),
-      rembourse:e.rembourse ? 'Oui' : 'Non', rembourseLe:formatDateFR(e.rembourseLe),
-      commentaire:e.commentaire, imageCount:e.images.length,
-    });
+    // Taux de TVA manuel : pas de colonne dans ce format, on le note dans le commentaire
+    const autres = (e.vatLines || []).filter(l => ![20, 10, 5.5, 2.6].includes(Number(l.rate)));
+    const commentaire = [e.commentaire, ...(e.tva_autre ? [`TVA ${autres.map(l => String(l.rate).replace('.', ',')).join(' / ')} % : ${e.tva_autre.toFixed(2).replace('.', ',')} €`] : [])]
+      .filter(Boolean).join(' — ');
+    const row = ws.addRow({ id:e.id, description:e.description, client:e.client, projet:e.projet, categorie:e.categorie, mois:e.mois,
+      transport:round2(e.transport), repas:round2(e.repas), commentaire, totalTTC:round2(e.totalTTC), totalHT:round2(e.totalHT),
+      tva_10:e.tva_10||'', tva_20:e.tva_20||'', tva_2_6:e.tva_2_6||'', tva_5_5:e.tva_5_5||'', imageCount:e.images.length });
     if (i%2===1) row.eachCell(cell => { cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:BL2}}; });
-    MONEY_KEYS.forEach(k => { row.getCell(k).numFmt = money; });
+    MONEY_KEYS.forEach(k => { const c=row.getCell(k); if(typeof e[k]==='number'&&e[k]!==0) c.numFmt=money; });
     row.getCell('imageCount').alignment = { horizontal:'center' };
     row.eachCell(cell => { cell.border = border; });
   });
@@ -392,79 +390,83 @@ app.get('/api/export/excel', h(async (req, res) => {
   tr.eachCell(cell => { cell.font={bold:true,color:{argb:DARK}}; cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFe8e8e4'}}; cell.border=border; });
   MONEY_KEYS.forEach(k => tr.getCell(k).numFmt=money);
 
-  // Feuille de synthèse : une ligne par imputation (société ou client)
-  const syn = wb.addWorksheet('Par client');
-  syn.columns = [
-    { header: 'Imputation',     key: 'imputation', width: 24 },
-    { header: 'Dépenses',       key: 'count',      width: 10 },
-    { header: 'TOTAL TTC',      key: 'ttc',        width: 14 },
-    { header: 'TOTAL HT',       key: 'ht',         width: 14 },
-    { header: 'TVA',            key: 'tva',        width: 12 },
-    { header: 'Notes de frais',        key: 'ndf',     width: 15 },
-    { header: 'Avances de frais',      key: 'avances', width: 16 },
-    { header: 'NDF à rembourser',      key: 'duNdf',   width: 17 },
-    { header: 'Avances à rembourser',  key: 'duAv',    width: 20 },
-    { header: 'Total à rembourser',    key: 'du',      width: 18 },
-  ];
-  syn.getRow(1).eachCell(cell => {
-    cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:BLUE} };
-    cell.font = { bold:true, color:{argb:WHITE}, size:10 };
-    cell.border = border;
-  });
-  const groups = new Map();
-  for (const e of expenses) {
-    const g = groups.get(e.imputation) || { imputation: e.imputation, count: 0, ttc: 0, ht: 0, tva: 0, ndf: 0, avances: 0, duNdf: 0, duAv: 0, du: 0 };
-    g.count++; g.ttc += e.totalTTC; g.ht += e.totalHT; g.tva += e.totalTVA;
-    g[e.avance ? 'avances' : 'ndf'] += e.totalTTC;
-    if (!e.rembourse) { g.du += e.totalTTC; g[e.avance ? 'duAv' : 'duNdf'] += e.totalTTC; }
-    groups.set(e.imputation, g);
-  }
-  // La société d'abord, puis les clients par ordre alphabétique
-  const sorted = [...groups.values()].sort((a, b) =>
-    (a.imputation === SOCIETE ? -1 : b.imputation === SOCIETE ? 1 : a.imputation.localeCompare(b.imputation)));
-  for (const g of sorted) {
-    const SUMS = ['ttc','ht','tva','ndf','avances','duNdf','duAv','du'];
-    const r = syn.addRow({ ...g, ...Object.fromEntries(SUMS.map(k => [k, round2(g[k])])) });
-    SUMS.forEach(k => { r.getCell(k).numFmt = money; });
-    r.eachCell(cell => { cell.border = border; });
-  }
-
-  // Feuille de synthèse : remboursement mois par mois
-  const pm = wb.addWorksheet('Par mois');
-  pm.columns = [
-    { header: 'Mois',               key: 'mois',    width: 16 },
-    { header: 'Dépenses',           key: 'count',   width: 10 },
-    { header: 'TOTAL TTC',          key: 'ttc',     width: 14 },
-    { header: 'Notes de frais',     key: 'ndf',     width: 15 },
-    { header: 'Avances de frais',   key: 'avances', width: 16 },
-    { header: 'Statut',             key: 'statut',  width: 15 },
-    { header: 'Remboursé le',       key: 'le',      width: 13 },
-    { header: 'Reste à rembourser', key: 'du',      width: 18 },
-  ];
-  pm.getRow(1).eachCell(cell => {
-    cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:BLUE} };
-    cell.font = { bold:true, color:{argb:WHITE}, size:10 };
-    cell.border = border;
-  });
-  const months = new Map();
-  for (const e of expenses) {
-    const m = String(e.mois || '').slice(0, 7);
-    const g = months.get(m) || { m, count: 0, ttc: 0, ndf: 0, avances: 0, du: 0, nDu: 0, le: '' };
-    g.count++; g.ttc += e.totalTTC; g[e.avance ? 'avances' : 'ndf'] += e.totalTTC;
-    if (!e.rembourse) { g.du += e.totalTTC; g.nDu++; }
-    else if (e.rembourseLe && e.rembourseLe > g.le) g.le = e.rembourseLe;
-    months.set(m, g);
-  }
-  for (const g of [...months.values()].sort((a, b) => a.m.localeCompare(b.m))) {
-    const [y, mo] = g.m.split('-');
-    const r = pm.addRow({
-      mois: new Date(Date.UTC(+y, +mo - 1, 1)).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
-      count: g.count, ttc: round2(g.ttc), ndf: round2(g.ndf), avances: round2(g.avances),
-      statut: !g.nDu ? 'Remboursé' : g.nDu === g.count ? 'À rembourser' : 'Partiel',
-      le: g.nDu === g.count ? '' : formatDateFR(g.le), du: round2(g.du),
+  // Feuilles de synthèse : seulement sur demande (?syntheses=1), le fichier comptable reste à une feuille
+  if (['1', 'true'].includes(req.query.syntheses)) {
+    // Feuille de synthèse : une ligne par imputation (société ou client)
+    const syn = wb.addWorksheet('Par client');
+    syn.columns = [
+      { header: 'Imputation',     key: 'imputation', width: 24 },
+      { header: 'Dépenses',       key: 'count',      width: 10 },
+      { header: 'TOTAL TTC',      key: 'ttc',        width: 14 },
+      { header: 'TOTAL HT',       key: 'ht',         width: 14 },
+      { header: 'TVA',            key: 'tva',        width: 12 },
+      { header: 'Notes de frais',        key: 'ndf',     width: 15 },
+      { header: 'Avances de frais',      key: 'avances', width: 16 },
+      { header: 'NDF à rembourser',      key: 'duNdf',   width: 17 },
+      { header: 'Avances à rembourser',  key: 'duAv',    width: 20 },
+      { header: 'Total à rembourser',    key: 'du',      width: 18 },
+    ];
+    syn.getRow(1).eachCell(cell => {
+      cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:BLUE} };
+      cell.font = { bold:true, color:{argb:WHITE}, size:10 };
+      cell.border = border;
     });
-    ['ttc','ndf','avances','du'].forEach(k => { r.getCell(k).numFmt = money; });
-    r.eachCell(cell => { cell.border = border; });
+    const groups = new Map();
+    for (const e of expenses) {
+      const g = groups.get(e.imputation) || { imputation: e.imputation, count: 0, ttc: 0, ht: 0, tva: 0, ndf: 0, avances: 0, duNdf: 0, duAv: 0, du: 0 };
+      g.count++; g.ttc += e.totalTTC; g.ht += e.totalHT; g.tva += e.totalTVA;
+      g[e.avance ? 'avances' : 'ndf'] += e.totalTTC;
+      if (!e.rembourse) { g.du += e.totalTTC; g[e.avance ? 'duAv' : 'duNdf'] += e.totalTTC; }
+      groups.set(e.imputation, g);
+    }
+    // La société d'abord, puis les clients par ordre alphabétique
+    const sorted = [...groups.values()].sort((a, b) =>
+      (a.imputation === SOCIETE ? -1 : b.imputation === SOCIETE ? 1 : a.imputation.localeCompare(b.imputation)));
+    for (const g of sorted) {
+      const SUMS = ['ttc','ht','tva','ndf','avances','duNdf','duAv','du'];
+      const r = syn.addRow({ ...g, ...Object.fromEntries(SUMS.map(k => [k, round2(g[k])])) });
+      SUMS.forEach(k => { r.getCell(k).numFmt = money; });
+      r.eachCell(cell => { cell.border = border; });
+    }
+
+    // Feuille de synthèse : remboursement mois par mois
+    const pm = wb.addWorksheet('Par mois');
+    pm.columns = [
+      { header: 'Mois',               key: 'mois',    width: 16 },
+      { header: 'Dépenses',           key: 'count',   width: 10 },
+      { header: 'TOTAL TTC',          key: 'ttc',     width: 14 },
+      { header: 'Notes de frais',     key: 'ndf',     width: 15 },
+      { header: 'Avances de frais',   key: 'avances', width: 16 },
+      { header: 'Statut',             key: 'statut',  width: 15 },
+      { header: 'Remboursé le',       key: 'le',      width: 13 },
+      { header: 'Reste à rembourser', key: 'du',      width: 18 },
+    ];
+    pm.getRow(1).eachCell(cell => {
+      cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:BLUE} };
+      cell.font = { bold:true, color:{argb:WHITE}, size:10 };
+      cell.border = border;
+    });
+    const months = new Map();
+    for (const e of expenses) {
+      const m = String(e.mois || '').slice(0, 7);
+      const g = months.get(m) || { m, count: 0, ttc: 0, ndf: 0, avances: 0, du: 0, nDu: 0, le: '' };
+      g.count++; g.ttc += e.totalTTC; g[e.avance ? 'avances' : 'ndf'] += e.totalTTC;
+      if (!e.rembourse) { g.du += e.totalTTC; g.nDu++; }
+      else if (e.rembourseLe && e.rembourseLe > g.le) g.le = e.rembourseLe;
+      months.set(m, g);
+    }
+    for (const g of [...months.values()].sort((a, b) => a.m.localeCompare(b.m))) {
+      const [y, mo] = g.m.split('-');
+      const r = pm.addRow({
+        mois: new Date(Date.UTC(+y, +mo - 1, 1)).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+        count: g.count, ttc: round2(g.ttc), ndf: round2(g.ndf), avances: round2(g.avances),
+        statut: !g.nDu ? 'Remboursé' : g.nDu === g.count ? 'À rembourser' : 'Partiel',
+        le: g.nDu === g.count ? '' : formatDateFR(g.le), du: round2(g.du),
+      });
+      ['ttc','ndf','avances','du'].forEach(k => { r.getCell(k).numFmt = money; });
+      r.eachCell(cell => { cell.border = border; });
+    }
+
   }
 
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

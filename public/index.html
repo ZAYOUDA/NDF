@@ -588,7 +588,7 @@
 
 <!-- Modal export -->
 <div class="overlay" id="exportOverlay" onclick="if(event.target===this) closeExport()">
-  <div class="modal" style="max-width:400px">
+  <div class="modal" style="max-width:460px">
     <div class="modal-head">
       <h2 id="exportTitle">Exporter</h2>
       <button class="btn-close" onclick="closeExport()" aria-label="Fermer">×</button>
@@ -600,6 +600,8 @@
           <select id="expStatut"><option value="">Toutes</option><option value="a_rembourser">À rembourser</option><option value="rembourse">Remboursées</option></select></div>
         <div class="f"><label for="expType">Type</label><select id="expType"><option value="">Notes de frais et avances</option><option value="ndf">Notes de frais</option><option value="avance">Avances de frais</option></select></div>
       </div>
+      <label class="chk-line" id="expSynWrap"><input type="checkbox" id="expSyn">
+        <span><b>Ajouter les feuilles de synthèse</b><br><small>Par client et par mois. Sans cette option, le fichier garde le format de la comptabilité.</small></span></label>
       <div style="display:flex;justify-content:space-between;align-items:center">
         <span style="font-size:12px;color:#666">Mois à inclure</span>
         <span><button class="btn-link" onclick="exportToggleAll(true)">Tout</button> <button class="btn-link" onclick="exportToggleAll(false)">Aucun</button></span>
@@ -1278,6 +1280,8 @@ function openExport(type) {
   $('menu').hidden = true;
   exportType = type;
   $('exportTitle').textContent = type === 'excel' ? 'Exporter en Excel' : 'Exporter en PDF';
+  $('expSynWrap').hidden = type !== 'excel';
+  $('expSyn').checked = false;
   $('expImput').innerHTML = imputationOptions($('fltImput').value, 'Toutes (société et clients)');
   $('expStatut').value = $('fltStatut').value;
   $('expType').value = $('fltType').value;
@@ -1302,6 +1306,7 @@ function doExport() {
   selected.forEach(m => qs.append('mois[]', m));
   if ($('expImput').value) qs.set('client', $('expImput').value);
   if ($('expStatut').value) qs.set('statut', $('expStatut').value);
+  if (exportType === 'excel' && $('expSyn').checked) qs.set('syntheses', '1');
   if ($('expType').value) qs.set('avance', $('expType').value === 'avance' ? '1' : '0');
   window.location.href = `/api/export/${exportType}?${qs}`;
   closeExport();
