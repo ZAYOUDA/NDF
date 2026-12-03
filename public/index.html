@@ -249,6 +249,7 @@
     .page { padding: 12px 12px 90px; }
     .filters { flex-direction: column; align-items: stretch; }
     .search { width: 100%; }
+    .month-bar { flex: none; width: 100%; max-width: 100%; }
     .filter-row select, .chk { flex: 1 1 auto; }
     .filter-row .spacer { display: none; }
     .remb-row { grid-template-columns: 1fr; }
@@ -1355,18 +1356,18 @@ function dashRange() {
   switch (dash.period) {
     case 'mois': {
       const m = $('dashMonth').value || cur, p = addMonths(m, -1);
-      return { from: m, to: m, prev: { from: p, to: p }, label: formatMois(m), prevLabel: formatMois(p),
+      return { from: m, to: m, prev: { from: p, to: p }, label: formatMois(m), prevLabel: formatMois(p), prevShort: formatMois(p),
                chart: { from: addMonths(m, -11), to: m }, focus: m };
     }
     case 'ytd':
       return { from: `${y}-01`, to: cur, prev: { from: `${y - 1}-01`, to: addMonths(cur, -12) },
-               label: `Depuis janvier ${y}`, prevLabel: `même période ${y - 1}` };
+               label: `Depuis janvier ${y}`, prevLabel: `même période ${y - 1}`, prevShort: String(y - 1) };
     case '12m':
       return { from: addMonths(cur, -11), to: cur, prev: { from: addMonths(cur, -23), to: addMonths(cur, -12) },
-               label: `12 mois glissants (${formatMois(addMonths(cur, -11))} – ${formatMois(cur)})`, prevLabel: '12 mois précédents' };
+               label: `12 mois glissants (${formatMois(addMonths(cur, -11))} – ${formatMois(cur)})`, prevLabel: '12 mois précédents', prevShort: '12 mois préc.' };
     case 'annee': {
       const a = $('dashYear').value || y;
-      return { from: `${a}-01`, to: `${a}-12`, prev: { from: `${a - 1}-01`, to: `${a - 1}-12` }, label: `Année ${a}`, prevLabel: String(a - 1) };
+      return { from: `${a}-01`, to: `${a}-12`, prev: { from: `${a - 1}-01`, to: `${a - 1}-12` }, label: `Année ${a}`, prevLabel: String(a - 1), prevShort: String(a - 1) };
     }
     default: {
       const ms = expenses.map(e => dateToMois(e.mois)).filter(Boolean).sort();
@@ -1423,10 +1424,10 @@ function renderDashControls() {
 
 function deltaHtml(cur, prev, r) {
   if (!r.prev) return '';
-  if (!prev) return cur ? `<div class="delta">nouveau vs ${esc(r.prevLabel)}</div>` : '';
+  if (!prev) return cur ? `<div class="delta">nouveau vs ${esc(r.prevShort)}</div>` : '';
   const p = (cur - prev) / prev * 100;
   const arrow = Math.abs(p) < 0.5 ? '=' : p > 0 ? '▲' : '▼';
-  return `<div class="delta">${arrow} ${Math.abs(p).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} % vs ${esc(r.prevLabel)}</div>`;
+  return `<div class="delta">${arrow} ${Math.abs(p).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} % vs ${esc(r.prevShort)}</div>`;
 }
 
 function renderDash() {
@@ -1481,7 +1482,7 @@ function monthsData(from, to) {
 function statusText(d) {
   if (!d.n) return '';
   if (!d.du) return `✓ Remboursé${d.le ? ' le ' + formatDate(d.le) : ''}`;
-  return d.du < d.ttc - 0.005 ? `◐ Reste ${money(d.du)}` : `○ ${money(d.du)} à rembourser`;
+  return d.du < d.ttc - 0.005 ? `Partiel · reste ${money(d.du)}` : `${money(d.du)} à rembourser`;
 }
 
 function renderMonthChart(range, focus) {
@@ -1506,7 +1507,7 @@ function renderMonthChart(range, focus) {
           <div class="cc-stack" style="height:${h}%">${d.ndf ? `<div class="seg-n" style="flex-grow:${d.ndf}"></div>` : ''}${d.av ? `<div class="seg-a" style="flex-grow:${d.av}"></div>` : ''}</div>
         </div>`; }).join('')}</div>
     </div>
-    <div class="cc-x">${data.map((d, i) => `<span>${i % step === 0 || d.m === focus ? xLabel(d.m, i) : ''}${d.n && !d.du ? '<i class="ok">✓</i>' : ''}</span>`).join('')}</div>`;
+    <div class="cc-x">${data.map((d, i) => `<span>${i % step === 0 || d.m === focus ? xLabel(d.m, i) + (d.n && !d.du ? '<i class="ok">✓</i>' : '') : ''}</span>`).join('')}</div>`;
 }
 
 function hbars(id, items, total) {

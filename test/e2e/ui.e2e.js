@@ -206,9 +206,12 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
   assert.ok(await mobile.isVisible('#cards .card'));
   assert.ok(!(await mobile.isVisible('#tableWrap')));
   assert.ok(await mobile.isVisible('.fab'));
+  const noOverflow = () => mobile.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  assert.ok(await noOverflow(), 'pas de débordement horizontal (liste)');
   if (SHOTS) await mobile.screenshot({ path: `${SHOTS}/liste-mobile.png` });
   await mobile.click('#tabDash');
   await mobile.click('#dashPeriod [data-p="tout"]');
+  assert.ok(await noOverflow(), 'pas de débordement horizontal (tableau de bord)');
   if (SHOTS) await mobile.screenshot({ path: `${SHOTS}/dashboard-mobile.png`, fullPage: true });
   await mobile.click('#tabList');
   await mobile.click('.fab');
