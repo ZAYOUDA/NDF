@@ -9,7 +9,7 @@ const https       = require('https');
 const crypto      = require('crypto');
 const db          = require('./db');
 const auth        = require('./auth');
-const { normalizeExpense, ValidationError, splitCategory, round2 } = require('./lib/calc');
+const { normalizeExpense, ValidationError, splitCategory, round2, SOCIETE, parseBool, isDate, todayISO } = require('./lib/calc');
 
 if (!process.env.DATABASE_URL) {
   console.error('DATABASE_URL manquant (ex : postgres://ndf:motdepasse@localhost:5432/ndf). Voir .env.example');
@@ -73,6 +73,10 @@ function mapRow(row) {
     tva_autre:   n(row.tva_autre),
     totalTVA:    n(row.tva_2_6) + n(row.tva_5_5) + n(row.tva_10) + n(row.tva_20) + n(row.tva_autre),
     images:      row.images      || [],
+    imputation:  row.client || SOCIETE,
+    avance:      !!row.avance,
+    rembourse:   !!row.rembourse,
+    rembourseLe: row.rembourse_le || null,
     createdAt:   row.created_at,
   };
 }
@@ -151,9 +155,46 @@ app.delete('/api/expenses/:id', h(async (req, res) => {
 }));
 
 // ── Requête expenses filtrée ──────────────────────────────
-async function getExpenses(moisFilter) {
-  return (await db.listByMonths(moisFilter)).map(mapRow);
+// Filtres communs aux exports : mois[], client (nom, ou __societe__), statut, avance
+function exportFilters(q) {
+  const mois = [].concat(q['mois[]'] || q.mois || []).filter(m => /^\d{4}-\d{2}$/.test(m));
+  const client = typeof q.client === 'string' && q.client ? q.client : null;
+  const statut = ['a_rembourser', 'rembourse'].includes(q.statut) ? q.statut : null;
+  const avance = q.avance === '1' || q.avance === 'true' ? true : null;
+  return { mois, client, statut, avance };
 }
+
+async function getExpenses(filters) {
+  return (await db.listFiltered(filters)).map(mapRow);
+}
+
+function exportLabel(f) {
+  const parts = [];
+  if (f.client) parts.push(f.client === '__societe__' ? SOCIETE : f.client);
+  if (f.statut === 'a_rembourser') parts.push('à rembourser');
+  if (f.statut === 'rembourse') parts.push('remboursées');
+  if (f.avance) parts.push('avances société');
+  return parts.join(' · ');
+}
+
+function exportFileName(prefix, f, ext) {
+  const who = f.client ? '_' + (f.client === '__societe__' ? SOCIETE : f.client).replace(/[^\p{L}\p{N}]+/gu, '-') : '';
+  return `${prefix}${who}_${new Date().toISOString().slice(0, 10)}.${ext}`;
+}
+
+// ── API : configuration (nom de la société) ──────────────
+app.get('/api/config', (req, res) => res.json({ societe: SOCIETE }));
+
+// ── API : remboursement en lot ───────────────────────────
+app.patch('/api/expenses/rembourse', h(async (req, res) => {
+  const ids = [].concat(req.body?.ids || []).map(Number).filter(n => Number.isInteger(n) && n > 0);
+  if (!ids.length) throw new ValidationError('Aucune dépense sélectionnée');
+  const rembourse = parseBool(req.body.rembourse);
+  const date = req.body.date || todayISO();
+  if (rembourse && !isDate(date)) throw new ValidationError('Date de remboursement invalide');
+  const updated = await db.setRembourse(ids, rembourse, date);
+  res.json({ updated });
+}));
 
 // ── Import Excel ──────────────────────────────────────────
 const uploadXlsx = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20*1024*1024 }, fileFilter: xlsxFilter });
@@ -280,8 +321,8 @@ function formatDateFR(d) {
 }
 
 app.get('/api/export/excel', h(async (req, res) => {
-  const moisFilter = [].concat(req.query['mois[]']||req.query.mois||[]).filter(Boolean);
-  const expenses   = await getExpenses(moisFilter);
+  const filters  = exportFilters(req.query);
+  const expenses = await getExpenses(filters);
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'NDF App';
@@ -294,8 +335,9 @@ app.get('/api/export/excel', h(async (req, res) => {
     { header: 'ID',                 key: 'id',          width: 6  },
     { header: 'Date',               key: 'date',        width: 12 },
     { header: 'Description',        key: 'description', width: 24 },
-    { header: 'Client',             key: 'client',      width: 18 },
+    { header: 'Imputation',         key: 'imputation',  width: 18 },
     { header: 'Projet',             key: 'projet',      width: 18 },
+    { header: 'Avance société',     key: 'avance',      width: 10 },
     { header: 'Catégorie',          key: 'categorie',   width: 14 },
     { header: 'TOTAL TTC',          key: 'totalTTC',    width: 14 },
     { header: 'TOTAL HT',           key: 'totalHT',     width: 14 },
@@ -305,6 +347,8 @@ app.get('/api/export/excel', h(async (req, res) => {
     { header: 'TVA 2,6%',           key: 'tva_2_6',     width: 12 },
     { header: 'TVA autre taux',     key: 'tva_autre',   width: 14 },
     { header: 'TVA TOTALE',         key: 'totalTVA',    width: 14 },
+    { header: 'Remboursé',          key: 'rembourse',   width: 11 },
+    { header: 'Remboursé le',       key: 'rembourseLe', width: 12 },
     { header: 'Commentaire',        key: 'commentaire', width: 28 },
     { header: 'Justificatifs',      key: 'imageCount',  width: 13 },
   ];
@@ -325,8 +369,10 @@ app.get('/api/export/excel', h(async (req, res) => {
   expenses.forEach((e,i) => {
     MONEY_KEYS.forEach(k => { sums[k] += e[k] || 0; });
     const row = ws.addRow({
-      id:e.id, date:formatDateFR(e.mois), description:e.description, client:e.client, projet:e.projet, categorie:e.categorie,
+      id:e.id, date:formatDateFR(e.mois), description:e.description, imputation:e.imputation, projet:e.projet,
+      avance:e.avance ? 'Oui' : '', categorie:e.categorie,
       ...Object.fromEntries(MONEY_KEYS.map(k => [k, e[k] ? round2(e[k]) : ''])),
+      rembourse:e.rembourse ? 'Oui' : 'Non', rembourseLe:formatDateFR(e.rembourseLe),
       commentaire:e.commentaire, imageCount:e.images.length,
     });
     if (i%2===1) row.eachCell(cell => { cell.fill = {type:'pattern',pattern:'solid',fgColor:{argb:BL2}}; });
@@ -339,8 +385,41 @@ app.get('/api/export/excel', h(async (req, res) => {
   tr.eachCell(cell => { cell.font={bold:true,color:{argb:DARK}}; cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFe8e8e4'}}; cell.border=border; });
   MONEY_KEYS.forEach(k => tr.getCell(k).numFmt=money);
 
+  // Feuille de synthèse : une ligne par imputation (société ou client)
+  const syn = wb.addWorksheet('Par client');
+  syn.columns = [
+    { header: 'Imputation',     key: 'imputation', width: 24 },
+    { header: 'Dépenses',       key: 'count',      width: 10 },
+    { header: 'TOTAL TTC',      key: 'ttc',        width: 14 },
+    { header: 'TOTAL HT',       key: 'ht',         width: 14 },
+    { header: 'TVA',            key: 'tva',        width: 12 },
+    { header: 'Dont avances',   key: 'avances',    width: 14 },
+    { header: 'À rembourser',   key: 'du',         width: 14 },
+  ];
+  syn.getRow(1).eachCell(cell => {
+    cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:BLUE} };
+    cell.font = { bold:true, color:{argb:WHITE}, size:10 };
+    cell.border = border;
+  });
+  const groups = new Map();
+  for (const e of expenses) {
+    const g = groups.get(e.imputation) || { imputation: e.imputation, count: 0, ttc: 0, ht: 0, tva: 0, avances: 0, du: 0 };
+    g.count++; g.ttc += e.totalTTC; g.ht += e.totalHT; g.tva += e.totalTVA;
+    if (e.avance) g.avances += e.totalTTC;
+    if (!e.rembourse) g.du += e.totalTTC;
+    groups.set(e.imputation, g);
+  }
+  // La société d'abord, puis les clients par ordre alphabétique
+  const sorted = [...groups.values()].sort((a, b) =>
+    (a.imputation === SOCIETE ? -1 : b.imputation === SOCIETE ? 1 : a.imputation.localeCompare(b.imputation)));
+  for (const g of sorted) {
+    const r = syn.addRow({ ...g, ttc: round2(g.ttc), ht: round2(g.ht), tva: round2(g.tva), avances: round2(g.avances), du: round2(g.du) });
+    ['ttc','ht','tva','avances','du'].forEach(k => { r.getCell(k).numFmt = money; });
+    r.eachCell(cell => { cell.border = border; });
+  }
+
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="NDF_${new Date().toISOString().slice(0,10)}.xlsx"`);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(exportFileName('NDF', filters, 'xlsx'))}`);
   await wb.xlsx.write(res);
   res.end();
 }));
@@ -367,11 +446,12 @@ async function readImageBuffer(url) {
 }
 
 app.get('/api/export/pdf', h(async (req, res) => {
-  const moisFilter = [].concat(req.query['mois[]']||req.query.mois||[]).filter(Boolean);
-  const expenses   = await getExpenses(moisFilter);
+  const filters  = exportFilters(req.query);
+  const expenses = await getExpenses(filters);
+  const scope    = exportLabel(filters);
 
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="NDF_Factures_${new Date().toISOString().slice(0,10)}.pdf"`);
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(exportFileName('NDF_Justificatifs', filters, 'pdf'))}`);
 
   const doc = new PDFDocument({ size:'A4', margin:40, info:{ Title:'Notes de Frais — Justificatifs' } });
   doc.pipe(res);
@@ -379,7 +459,7 @@ app.get('/api/export/pdf', h(async (req, res) => {
 
   doc.rect(0,0,W,110).fill('#1a1a18');
   doc.fillColor('white').fontSize(24).font('Helvetica-Bold').text('Notes de Frais', 40, 30, {align:'center'});
-  doc.fontSize(12).font('Helvetica').text(`Justificatifs — ${new Date().toLocaleDateString('fr-FR')}`, 40, 62, {align:'center'});
+  doc.fontSize(12).font('Helvetica').text(`Justificatifs${scope ? ' — ' + scope : ''} — ${new Date().toLocaleDateString('fr-FR')}`, 40, 62, {align:'center'});
   doc.fontSize(10).text(`${expenses.length} dépense(s)`, 40, 84, {align:'center'});
 
   let y = 140;
@@ -404,7 +484,7 @@ app.get('/api/export/pdf', h(async (req, res) => {
     if (y>doc.page.height-60) { doc.addPage(); y=40; }
     if (i%2===0) doc.rect(35,y-2,W-70,ROW_H).fill('#f4f4f4');
     doc.fillColor('#0a0a0a').fontSize(7).font('Helvetica');
-    const label   = [e.description,e.client].filter(Boolean).join(' / ');
+    const label   = [e.description, e.imputation, e.avance ? 'avance' : ''].filter(Boolean).join(' / ');
     const tva     = (e.totalTVA||0).toFixed(2);
     doc.text(String(e.id),               C.id.x,      y, {width:C.id.w,      lineBreak:false});
     doc.text(label||'—',                 C.desc.x,    y, {width:C.desc.w,    lineBreak:false});
@@ -428,9 +508,9 @@ app.get('/api/export/pdf', h(async (req, res) => {
     if (!e.images.length) continue;
     doc.addPage();
     doc.rect(0,0,W,80).fill('#1a1a18');
-    doc.fillColor('#aaa').fontSize(9).font('Helvetica').text(`NDF #${e.id}`, 40, 12, {width:W-80});
+    doc.fillColor('#aaa').fontSize(9).font('Helvetica').text(`NDF #${e.id}${e.avance ? ' · Avance pour la société' : ''} · ${e.rembourse ? 'Remboursée le ' + formatDateFR(e.rembourseLe) : 'Non remboursée'}`, 40, 12, {width:W-80});
     doc.fillColor('white').fontSize(13).font('Helvetica-Bold');
-    const label = [e.description,e.client,e.projet].filter(Boolean).join(' — ')||`NDF #${e.id}`;
+    const label = [e.description, e.imputation, e.projet].filter(Boolean).join(' — ')||`NDF #${e.id}`;
     doc.text(label, 40, 26, {width:W-80});
     doc.fontSize(9).font('Helvetica');
     const catLabel = `${e.categorie||'Dépense'} du ${formatDateFR(e.mois)} : ${(e.montant||0).toFixed(2)} €`;

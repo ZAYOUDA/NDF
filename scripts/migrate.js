@@ -94,6 +94,7 @@ async function main() {
       vat_lines: r.vat_lines || r.vatLines || [],
       total_ttc: r.total_ttc ?? r.totalTTC ?? 0, total_ht: r.total_ht ?? r.totalHT ?? 0,
       tva_2_6: r.tva_2_6 || 0, tva_5_5: r.tva_5_5 || 0, tva_10: r.tva_10 || 0, tva_20: r.tva_20 || 0, tva_autre: r.tva_autre || 0,
+      avance: !!r.avance, rembourse: !!r.rembourse, rembourse_le: r.rembourse_le || null,
       images,
     };
     const cols = ['id', ...db.COLS, 'created_at'];

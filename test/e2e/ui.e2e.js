@@ -93,13 +93,16 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
   await desktop.waitForSelector('#overlay.open', { state: 'detached' });
   assert.match(await desktop.textContent('#tbody'), /217,00 €/);
 
-  // 7. Enregistrer + nouvelle garde date / client / catégorie
+  // 7. Enregistrer + nouvelle garde date / imputation client / catégorie
   await newExpense(desktop, { date: '2026-11-22', montant: '15', categorie: 'Transport', desc: 'Taxi' });
+  assert.ok(await desktop.isHidden('#fClientWrap'), 'société par défaut : pas de champ client');
+  await desktop.click('#impCli');
   await desktop.fill('#fClient', 'ACME');
   await desktop.click('#btnSaveNew');
   await desktop.waitForFunction(() => document.getElementById('fMontant').value === '');
   assert.equal(await desktop.inputValue('#fMois'), '2026-11-22');
   assert.equal(await desktop.inputValue('#fClient'), 'ACME');
+  assert.ok(await desktop.isVisible('#fClientWrap'));
   assert.equal(await desktop.locator('#catChips .chip.active').textContent(), 'Transport');
   await desktop.click('.modal-foot .btn-cancel >> nth=0');
 
@@ -107,7 +110,49 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
   await desktop.click('#tbody tr:has-text("Taxi") .btn-icon.del');
   await desktop.waitForFunction(() => !document.getElementById('tbody').textContent.includes('Taxi'));
 
-  // 9. Mobile : cartes + bouton flottant
+  // 9. Mission client avec avance : client obligatoire, badges, filtres
+  await newExpense(desktop, { date: '2026-11-23', montant: '400', categorie: 'Transport', desc: 'Vol Paris' });
+  await desktop.click('#impCli');
+  await desktop.click('#btnSave');
+  assert.match(await desktop.textContent('#formError'), /client de la mission/);
+  await desktop.fill('#fClient', 'ACME');
+  await desktop.check('#fAvance');
+  await desktop.click('#btnSave');
+  await desktop.waitForSelector('#overlay.open', { state: 'detached' });
+  const vol = desktop.locator('#tbody tr:has-text("Vol Paris")');
+  assert.match(await vol.textContent(), /ACME/);
+  assert.match(await vol.textContent(), /Avance/);
+  assert.match(await desktop.textContent('#tbody tr:has-text("Hôtel")'), /Datatilt/);
+  assert.equal(await desktop.textContent('#sDu'), '667,00 €');
+  assert.match(await desktop.textContent('#sDuSub'), /dont avances 400,00 €/);
+  await desktop.selectOption('#fltImput', 'ACME');
+  assert.equal(await desktop.locator('#tbody tr').count(), 1);
+  await desktop.selectOption('#fltImput', '__societe__');
+  assert.equal(await desktop.locator('#tbody tr').count(), 2);
+  await desktop.selectOption('#fltImput', '');
+  await desktop.check('#fltAvance');
+  assert.equal(await desktop.locator('#tbody tr').count(), 1);
+  await desktop.uncheck('#fltAvance');
+
+  // 10. Remboursement : bascule sur une ligne, puis en lot
+  await desktop.click('#tbody tr:has-text("Hôtel") .remb');
+  await desktop.waitForFunction(() => document.getElementById('sDu').textContent === '450,00 €');
+  assert.match(await desktop.textContent('#tbody tr:has-text("Hôtel") .remb'), /Remboursée/);
+  await desktop.selectOption('#fltStatut', 'a_rembourser');
+  assert.equal(await desktop.locator('#tbody tr').count(), 2);
+  if (SHOTS) await desktop.screenshot({ path: `${SHOTS}/liste-remboursement.png` });
+  await desktop.click('#btnBulk');
+  await desktop.waitForFunction(() => document.getElementById('sDu').textContent === '0,00 €');
+  await desktop.selectOption('#fltStatut', '');
+  assert.equal(await desktop.locator('#tbody .remb.oui').count(), 3);
+  await desktop.click('#tbody tr:has-text("Vol Paris")');
+  assert.ok(await desktop.isChecked('#fRembourse'));
+  assert.ok(await desktop.isChecked('#fAvance'));
+  assert.equal(await desktop.inputValue('#fRembLe'), new Date().toISOString().slice(0, 10));
+  if (SHOTS) await desktop.screenshot({ path: `${SHOTS}/form-imputation.png` });
+  await desktop.click('.modal-foot .btn-cancel >> nth=0');
+
+  // 11. Mobile : cartes + bouton flottant
   const mobileCtx = await browser.newContext({ ...devices['iPhone 13'] });
   const mobile = await mobileCtx.newPage();
   mobile.on('pageerror', e => errors.push(e.message));
@@ -123,5 +168,5 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
 
   assert.deepEqual(errors, [], 'aucune erreur JavaScript');
   await browser.close();
-  console.log('✅ Interface OK (9 scénarios)');
+  console.log('✅ Interface OK (11 scénarios)');
 })().catch(err => { console.error('❌', err); process.exit(1); });

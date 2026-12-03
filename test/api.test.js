@@ -218,6 +218,79 @@ test('réparation des dépenses v1 dont le montant était perdu', async () => {
   assert.equal(Number(e.total_ht), 100);
 });
 
+test('imputation, avance, remboursement : enregistrement et filtres d’export', async () => {
+  await db.pool.query('TRUNCATE expenses RESTART IDENTITY');
+  const mk = async extra => (await req('POST', '/api/expenses', { form: expense({ mois: '2026-07-10', montant: '100', ...extra }) })).json();
+  const soc  = await mk({ description: 'Fournitures bureau' });
+  const vol  = await mk({ description: 'Vol mission', imputation: 'client', client: 'ACME', avance: '1', montant: '450' });
+  const hot  = await mk({ description: 'Hôtel mission', imputation: 'client', client: 'ACME', avance: '1', rembourse: '1', rembourseLe: '2026-07-20', montant: '220' });
+  const beta = await mk({ description: 'Taxi', imputation: 'client', client: 'Beta Corp', montant: '30' });
+
+  assert.equal(soc.imputation, 'Datatilt');
+  assert.equal(soc.client, '');
+  assert.equal(vol.imputation, 'ACME');
+  assert.equal(vol.avance, true);
+  assert.equal(vol.rembourse, false);
+  assert.equal(hot.rembourse, true);
+  assert.equal(hot.rembourseLe, '2026-07-20');
+
+  const bad = await req('POST', '/api/expenses', { form: expense({ imputation: 'client', client: '' }) });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /Client obligatoire/);
+
+  const cfg = await (await req('GET', '/api/config')).json();
+  assert.equal(cfg.societe, 'Datatilt');
+
+  // Export Excel filtré sur un client
+  const load = async qs => {
+    const res = await req('GET', '/api/export/excel?' + qs);
+    assert.equal(res.status, 200);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(await res.arrayBuffer()));
+    return { wb, cd: res.headers.get('content-disposition') };
+  };
+  const descs = ws => { const c = ws.getRow(1).values.indexOf('Description'); const out = []; ws.eachRow((r, i) => { if (i > 1 && r.getCell(1).value !== 'TOTAL') out.push(r.getCell(c).value); }); return out.sort(); };
+
+  let { wb, cd } = await load('mois[]=2026-07&client=ACME');
+  assert.deepEqual(descs(wb.worksheets[0]), ['Hôtel mission', 'Vol mission']);
+  assert.match(decodeURIComponent(cd), /NDF_ACME_/);
+  const syn = wb.getWorksheet('Par client');
+  assert.equal(syn.getRow(2).getCell(1).value, 'ACME');
+  assert.equal(syn.getRow(2).getCell(3).value, 670, 'TTC ACME');
+  assert.equal(syn.getRow(2).getCell(6).value, 670, 'dont avances');
+  assert.equal(syn.getRow(2).getCell(7).value, 450, 'à rembourser');
+
+  ({ wb } = await load('mois[]=2026-07&client=__societe__'));
+  assert.deepEqual(descs(wb.worksheets[0]), ['Fournitures bureau']);
+
+  ({ wb } = await load('mois[]=2026-07&statut=a_rembourser'));
+  assert.deepEqual(descs(wb.worksheets[0]), ['Fournitures bureau', 'Taxi', 'Vol mission']);
+  const synAll = wb.getWorksheet('Par client');
+  assert.deepEqual([2, 3, 4].map(i => synAll.getRow(i).getCell(1).value), ['Datatilt', 'ACME', 'Beta Corp'], 'société en premier');
+
+  ({ wb } = await load('mois[]=2026-07&avance=1'));
+  assert.deepEqual(descs(wb.worksheets[0]), ['Hôtel mission', 'Vol mission']);
+
+  const pdf = await req('GET', '/api/export/pdf?mois[]=2026-07&client=Beta%20Corp');
+  assert.equal(pdf.status, 200);
+  assert.match(decodeURIComponent(pdf.headers.get('content-disposition')), /NDF_Justificatifs_Beta-Corp_/);
+
+  // Remboursement en lot
+  const r1 = await req('PATCH', '/api/expenses/rembourse', { json: { ids: [soc.id, vol.id], rembourse: true, date: '2026-08-01' } });
+  assert.deepEqual(await r1.json(), { updated: 2 });
+  const all = await (await req('GET', '/api/expenses')).json();
+  assert.equal(all.find(e => e.id === vol.id).rembourseLe, '2026-08-01');
+  const r2 = await req('PATCH', '/api/expenses/rembourse', { json: { ids: [vol.id], rembourse: false } });
+  assert.equal(r2.status, 200);
+  assert.equal((await db.get(vol.id)).rembourse_le, null);
+  assert.equal((await req('PATCH', '/api/expenses/rembourse', { json: { ids: [] } })).status, 400);
+  assert.equal((await req('PATCH', '/api/expenses/rembourse', { json: { ids: [1], rembourse: true }, auth: false })).status, 401);
+
+  // Modifier une mission client en dépense société
+  const upd = await (await req('PUT', `/api/expenses/${beta.id}`, { form: expense({ mois: '2026-07-10', montant: '30', imputation: 'societe', client: 'Beta Corp' }) })).json();
+  assert.equal(upd.imputation, 'Datatilt');
+});
+
 test('déconnexion', async () => {
   await req('POST', '/api/logout');
   cookie = '';

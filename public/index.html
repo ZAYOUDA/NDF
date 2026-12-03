@@ -44,6 +44,27 @@
   .search input:focus { border-color: var(--faint); }
   .search::before { content: '⌕'; position: absolute; left: 11px; top: 50%; transform: translateY(-52%); color: var(--faint); font-size: 15px; }
 
+  .filter-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: -4px 0 14px; }
+  .filter-row select { height: 34px; border: 0.5px solid #d8d8d8; border-radius: 17px; padding: 0 30px 0 12px; font: 13px inherit; font-family: inherit; background: var(--card); color: var(--ink2); cursor: pointer; }
+  .filter-row select.on { border-color: var(--ink); color: var(--ink); font-weight: 500; }
+  .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink2); cursor: pointer; height: 34px; padding: 0 12px; border: 0.5px solid #d8d8d8; border-radius: 17px; background: var(--card); }
+  .chk input { accent-color: var(--ink); width: 15px; height: 15px; }
+  .filter-row .spacer { flex: 1; }
+  .btn-bulk { height: 34px; border: none; border-radius: 17px; padding: 0 14px; background: #e7f4ec; color: var(--ok); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .btn-bulk:hover { background: #d6ecdf; }
+
+  /* Badges imputation / avance / remboursement */
+  .badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+  .badge { display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 10px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .badge.soc { background: var(--bg); color: #555; }
+  .badge.cli { background: #e8edfd; color: #2639a3; }
+  .badge.av { background: #fdf0e2; color: #8a3d04; }
+  .remb { height: 26px; border-radius: 13px; padding: 0 10px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; border: 0.5px solid transparent; }
+  .remb.non { background: #fdf0e2; color: #8a3d04; }
+  .remb.non:hover { border-color: #e0a36b; }
+  .remb.oui { background: #e7f4ec; color: var(--ok); }
+  .remb.oui:hover { border-color: #8cc5a3; }
+
   /* ── Stats ── */
   .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
   .stat { background: var(--card); border: 0.5px solid var(--line); border-radius: 10px; padding: 12px 14px; }
@@ -154,6 +175,15 @@
   .vat-note { font-size: 12px; color: #888; }
   .vat-note.err { color: var(--danger); }
 
+  /* Imputation / remboursement */
+  .seg { display: flex; background: var(--bg); border-radius: 9px; padding: 3px; gap: 3px; }
+  .seg-btn { flex: 1; min-height: 38px; border: none; border-radius: 7px; background: transparent; font-size: 13px; color: #555; cursor: pointer; padding: 4px 10px; }
+  .seg-btn.active { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .chk-line { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 0.5px solid #e0e0e0; border-radius: 8px; cursor: pointer; font-size: 13px; }
+  .chk-line input { width: 17px; height: 17px; margin-top: 1px; accent-color: var(--ink); flex-shrink: 0; }
+  .chk-line small { color: #777; font-size: 12px; }
+  .remb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+
   /* ── Justificatifs ── */
   .upload-zone { border: 1px dashed #cfcfcf; border-radius: 8px; padding: 16px; text-align: center; cursor: pointer; position: relative; transition: all .15s; color: #888; font-size: 12px; }
   .upload-zone:hover, .upload-zone.drag { border-color: #888; background: #fafafa; }
@@ -203,6 +233,9 @@
     .page { padding: 12px 12px 90px; }
     .filters { flex-direction: column; align-items: stretch; }
     .search { width: 100%; }
+    .filter-row select, .chk { flex: 1 1 auto; }
+    .filter-row .spacer { display: none; }
+    .remb-row { grid-template-columns: 1fr; }
     .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .stat .val { font-size: 16px; }
     .stat .sub { white-space: normal; }
@@ -258,11 +291,22 @@
     <div class="month-bar" id="monthBar"></div>
     <div class="search"><input type="search" id="search" placeholder="Rechercher…" oninput="render()"></div>
   </div>
+  <div class="filter-row">
+    <select id="fltImput" onchange="render()" aria-label="Filtrer par imputation"></select>
+    <select id="fltStatut" onchange="render()" aria-label="Filtrer par remboursement">
+      <option value="">Remboursées ou non</option>
+      <option value="a_rembourser">À rembourser</option>
+      <option value="rembourse">Remboursées</option>
+    </select>
+    <label class="chk"><input type="checkbox" id="fltAvance" onchange="render()"> Avances société</label>
+    <span class="spacer"></span>
+    <button class="btn-bulk" id="btnBulk" hidden onclick="bulkRembourse()"></button>
+  </div>
 
   <div class="stats">
     <div class="stat"><div class="lbl">Dépenses</div><div class="val" id="sCount">—</div><div class="sub" id="sCountSub">&nbsp;</div></div>
     <div class="stat"><div class="lbl">Total TTC</div><div class="val" id="sTTC">—</div><div class="sub" id="sCats">&nbsp;</div></div>
-    <div class="stat"><div class="lbl">Total HT</div><div class="val" id="sHT">—</div><div class="sub">&nbsp;</div></div>
+    <div class="stat"><div class="lbl">À rembourser</div><div class="val" id="sDu">—</div><div class="sub" id="sDuSub">&nbsp;</div></div>
     <div class="stat"><div class="lbl">TVA récupérable</div><div class="val" id="sTVA">—</div><div class="sub" id="sTVASub">&nbsp;</div></div>
   </div>
 
@@ -276,6 +320,7 @@
           <th class="r">TTC</th>
           <th class="r">HT</th>
           <th class="r">TVA</th>
+          <th>Remboursement</th>
           <th>Justificatifs</th>
           <th></th>
         </tr>
@@ -318,14 +363,24 @@
       </div>
 
       <div class="sec">
-        <div class="sec-label">Détails</div>
-        <div class="f"><label for="fDesc">Description</label><input type="text" id="fDesc" placeholder="Ex. : Taxi aéroport, déjeuner client…"></div>
-        <div class="grid g2">
-          <div class="f"><label for="fClient">Client</label><input type="text" id="fClient" list="clientsList" placeholder="Nom du client"></div>
-          <div class="f"><label for="fProjet">Projet</label><input type="text" id="fProjet" list="projetsList" placeholder="Nom du projet"></div>
+        <div class="sec-label">Imputation</div>
+        <div class="seg" role="group" aria-label="Imputation">
+          <button type="button" class="seg-btn" id="impSoc" onclick="setImputation('societe')">Société</button>
+          <button type="button" class="seg-btn" id="impCli" onclick="setImputation('client')">Mission client · à refacturer</button>
         </div>
+        <div class="grid g2">
+          <div class="f" id="fClientWrap" hidden><label for="fClient">Client <span class="req">*</span></label><input type="text" id="fClient" list="clientsList" placeholder="Nom du client" autocomplete="off"></div>
+          <div class="f"><label for="fProjet">Projet</label><input type="text" id="fProjet" list="projetsList" placeholder="Nom du projet / de la mission"></div>
+        </div>
+        <label class="chk-line"><input type="checkbox" id="fAvance">
+          <span><b>Avance pour la société</b><br><small>Vol, hôtel… payé de ma poche pour une mission</small></span></label>
         <datalist id="clientsList"></datalist>
         <datalist id="projetsList"></datalist>
+      </div>
+
+      <div class="sec">
+        <div class="sec-label">Détails</div>
+        <div class="f"><label for="fDesc">Description</label><input type="text" id="fDesc" placeholder="Ex. : Vol Paris – Fort-de-France, hôtel mission…"></div>
       </div>
 
       <div class="sec">
@@ -372,6 +427,14 @@
       </div>
 
       <div class="sec">
+        <div class="sec-label">Remboursement</div>
+        <div class="remb-row">
+          <label class="chk-line"><input type="checkbox" id="fRembourse" onchange="onRembourseToggle()"><span><b>Déjà remboursée</b></span></label>
+          <div class="f" id="fRembLeWrap" hidden><label for="fRembLe">Remboursée le</label><input type="date" id="fRembLe"></div>
+        </div>
+      </div>
+
+      <div class="sec">
         <div class="sec-label">Commentaire</div>
         <div class="f"><textarea id="fComment" placeholder="Remarques, précisions…"></textarea></div>
       </div>
@@ -396,6 +459,12 @@
       <button class="btn-close" onclick="closeExport()" aria-label="Fermer">×</button>
     </div>
     <div class="modal-body" style="gap:10px">
+      <div class="f"><label for="expImput">Imputation</label><select id="expImput"></select></div>
+      <div class="grid g2">
+        <div class="f"><label for="expStatut">Remboursement</label>
+          <select id="expStatut"><option value="">Toutes</option><option value="a_rembourser">À rembourser</option><option value="rembourse">Remboursées</option></select></div>
+        <label class="chk-line" style="align-self:end"><input type="checkbox" id="expAvance"><span>Avances société uniquement</span></label>
+      </div>
       <div style="display:flex;justify-content:space-between;align-items:center">
         <span style="font-size:12px;color:#666">Mois à inclure</span>
         <span><button class="btn-link" onclick="exportToggleAll(true)">Tout</button> <button class="btn-link" onclick="exportToggleAll(false)">Aucun</button></span>
@@ -436,6 +505,7 @@ const STD_RATES    = [20, 10, 5.5, 2.6];
 const MONTH_NAMES  = ['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
 
 let expenses = [];
+let SOCIETE = 'Société';
 let currentMois = '';
 let overlayDown = false;
 
@@ -497,6 +567,10 @@ document.addEventListener('click', e => { if (!e.target.closest('.menu')) $('men
 
 // ── Chargement et affichage ──────────────────────────────
 async function load() {
+  if (SOCIETE === 'Société') {
+    try { SOCIETE = (await (await fetch('/api/config')).json()).societe || SOCIETE; } catch {}
+    $('impSoc').textContent = SOCIETE;
+  }
   try {
     const res = await fetch('/api/expenses');
     if (!res.ok) throw new Error();
@@ -506,18 +580,46 @@ async function load() {
   render();
 }
 
+function clientsConnus() {
+  return [...new Set(expenses.map(e => e.client).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+// Options d'imputation : toutes, la société, puis chaque client
+function imputationOptions(selected, allLabel) {
+  return [`<option value="">${allLabel}</option>`, `<option value="__societe__">${esc(SOCIETE)}</option>`,
+    ...clientsConnus().map(c => `<option value="${esc(c)}">${esc(c)}</option>`)]
+    .join('').replace(`value="${esc(selected)}"`, `value="${esc(selected)}" selected`);
+}
+
+function renderFilters() {
+  const sel = $('fltImput');
+  const current = sel.value;
+  sel.innerHTML = imputationOptions(current, 'Toutes les imputations');
+  if (sel.value !== current) sel.value = '';
+  sel.classList.toggle('on', !!sel.value);
+  $('fltStatut').classList.toggle('on', !!$('fltStatut').value);
+}
+
 function filtered() {
   const q = $('search').value.trim().toLowerCase();
+  const imp = $('fltImput').value, statut = $('fltStatut').value, avOnly = $('fltAvance').checked;
   return expenses.filter(e => {
     if (currentMois && dateToMois(e.mois) !== currentMois) return false;
+    if (imp === '__societe__' && e.client) return false;
+    if (imp && imp !== '__societe__' && e.client !== imp) return false;
+    if (statut === 'a_rembourser' && e.rembourse) return false;
+    if (statut === 'rembourse' && !e.rembourse) return false;
+    if (avOnly && !e.avance) return false;
     if (!q) return true;
-    return [e.description, e.client, e.projet, e.categorie, e.commentaire, formatDate(e.mois), String(e.montant)]
+    return [e.description, e.imputation, e.projet, e.categorie, e.commentaire, formatDate(e.mois), String(e.montant),
+            e.avance ? 'avance' : '', e.rembourse ? 'remboursée' : 'à rembourser']
       .some(v => String(v || '').toLowerCase().includes(q));
   });
 }
 
 function render() {
   renderMonthBar();
+  renderFilters();
   const rows = filtered();
   renderStats(rows);
   renderList(rows);
@@ -537,12 +639,17 @@ function renderStats(rows) {
   $('sCountSub').textContent = rows.filter(e => !(e.images || []).length).length
     ? `${rows.filter(e => !(e.images || []).length).length} sans justificatif` : ' ';
   $('sTTC').textContent = money(sum('totalTTC'));
-  $('sHT').textContent  = money(sum('totalHT'));
   $('sTVA').textContent = money(sum('totalTVA'));
-  const byCat = {};
-  rows.forEach(e => { const c = e.categorie || 'Sans catégorie'; byCat[c] = (byCat[c] || 0) + (e.totalTTC || 0); });
-  const top = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 2);
-  $('sCats').textContent = top.length ? top.map(([c, v]) => `${c} ${money(v)}`).join(' · ') : ' ';
+  const aRefact = rows.filter(e => e.client).reduce((s, e) => s + e.totalTTC, 0);
+  $('sCats').textContent = `HT ${money(sum('totalHT'))}` + (aRefact ? ` · à refacturer ${money(aRefact)}` : '');
+  const du = rows.filter(e => !e.rembourse);
+  const duAv = du.filter(e => e.avance).reduce((s, e) => s + e.totalTTC, 0);
+  $('sDu').textContent = money(du.reduce((s, e) => s + e.totalTTC, 0));
+  $('sDuSub').textContent = du.length
+    ? `${du.length} dépense${du.length > 1 ? 's' : ''}${duAv ? ` · dont avances ${money(duAv)}` : ''}` : 'Tout est remboursé';
+  const btn = $('btnBulk');
+  btn.hidden = !du.length;
+  btn.textContent = `✓ Marquer ${du.length > 1 ? `les ${du.length} dépenses affichées` : 'la dépense affichée'} comme remboursée${du.length > 1 ? 's' : ''}`;
   const rates = [['20 %', 'tva_20'], ['10 %', 'tva_10'], ['5,5 %', 'tva_5_5'], ['2,6 %', 'tva_2_6'], ['autre', 'tva_autre']]
     .filter(([, k]) => sum(k)).map(([l, k]) => `${l} : ${money(sum(k))}`);
   $('sTVASub').textContent = rates.join(' · ') || ' ';
@@ -554,6 +661,43 @@ function thumbs(e, max = 3) {
   return `<div class="thumb-list">${imgs.slice(0, max).map(u =>
     `<img class="thumb" src="${esc(u)}" alt="" loading="lazy" onclick="event.stopPropagation(); openLbx(this.src)">`).join('')}
     ${imgs.length > max ? `<span class="thumb-more">+${imgs.length - max}</span>` : ''}</div>`;
+}
+
+function badges(e) {
+  return (e.client ? `<span class="badge cli" title="Mission client, à refacturer">${esc(e.client)}</span>`
+                   : `<span class="badge soc">${esc(SOCIETE)}</span>`)
+       + (e.avance ? '<span class="badge av" title="Avance pour la société">Avance</span>' : '');
+}
+function rembButton(e) {
+  return e.rembourse
+    ? `<button class="remb oui" title="Cliquer pour repasser en « à rembourser »" onclick="event.stopPropagation(); toggleRembourse(${e.id})">✓ Remboursée${e.rembourseLe ? ' ' + formatDate(e.rembourseLe).slice(0, 5) : ''}</button>`
+    : `<button class="remb non" title="Cliquer pour marquer comme remboursée" onclick="event.stopPropagation(); toggleRembourse(${e.id})">À rembourser</button>`;
+}
+
+async function setRembourse(ids, rembourse) {
+  try {
+    const res = await fetch('/api/expenses/rembourse', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids, rembourse, date: todayISO() }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) { toast(json.error || 'Mise à jour impossible', true); return false; }
+    return true;
+  } catch { toast('Serveur injoignable', true); return false; }
+}
+async function toggleRembourse(id) {
+  const e = expenses.find(x => x.id === id);
+  if (!e) return;
+  if (await setRembourse([id], !e.rembourse)) {
+    toast(e.rembourse ? 'Repassée en « à rembourser »' : 'Marquée comme remboursée ✓');
+    load();
+  }
+}
+async function bulkRembourse() {
+  const ids = filtered().filter(e => !e.rembourse).map(e => e.id);
+  const total = filtered().filter(e => !e.rembourse).reduce((s, e) => s + e.totalTTC, 0);
+  if (!ids.length || !confirm(`Marquer ${ids.length} dépense(s) (${money(total)}) comme remboursée(s) aujourd'hui ?`)) return;
+  if (await setRembourse(ids, true)) { toast(`${ids.length} dépense(s) marquée(s) comme remboursée(s) ✓`); load(); }
 }
 
 function renderList(rows) {
@@ -569,15 +713,15 @@ function renderList(rows) {
   empty.hidden = true; $('tableWrap').hidden = false;
 
   $('tbody').innerHTML = rows.map(e => {
-    const sub = [e.client, e.projet].filter(Boolean).map(esc).join(' · ');
     return `<tr onclick="editExp(${e.id})">
       <td class="date">${formatDate(e.mois)}</td>
-      <td>${e.description ? `<div class="desc-main">${esc(e.description)}</div>` : (sub ? '' : '<span class="desc-empty">—</span>')}
-          ${sub ? `<div class="desc-sub">${sub}</div>` : ''}</td>
+      <td>${e.description ? `<div class="desc-main">${esc(e.description)}</div>` : ''}
+          <div class="badges">${badges(e)}${e.projet ? `<span class="desc-sub" style="margin:0;align-self:center">${esc(e.projet)}</span>` : ''}</div></td>
       <td>${e.categorie ? `<span class="cat">${esc(e.categorie)}</span>` : '<span class="muted">—</span>'}</td>
       <td class="r strong">${money(e.totalTTC)}</td>
       <td class="r">${money(e.totalHT)}</td>
       <td class="r">${e.totalTVA ? `${money(e.totalTVA)}<div class="tva-detail">${tvaDetail(e)}</div>` : '<span class="muted">—</span>'}</td>
+      <td>${rembButton(e)}</td>
       <td>${thumbs(e)}</td>
       <td><div class="row-actions">
         <button class="btn-icon" title="Modifier" onclick="event.stopPropagation(); editExp(${e.id})">✎</button>
@@ -588,13 +732,13 @@ function renderList(rows) {
 
   const sum = k => rows.reduce((s, x) => s + (x[k] || 0), 0);
   $('tfoot').innerHTML = `<tr><td colspan="3">Total (${rows.length})</td>
-    <td class="r">${money(sum('totalTTC'))}</td><td class="r">${money(sum('totalHT'))}</td><td class="r">${money(sum('totalTVA'))}</td><td colspan="2"></td></tr>`;
+    <td class="r">${money(sum('totalTTC'))}</td><td class="r">${money(sum('totalHT'))}</td><td class="r">${money(sum('totalTVA'))}</td><td colspan="3"></td></tr>`;
 
   $('cards').innerHTML = rows.map(e => `
     <div class="card" onclick="editExp(${e.id})">
       <div class="card-main">
         <div class="card-top">
-          <span class="card-title">${esc(e.description || e.client || e.categorie || 'Dépense')}</span>
+          <span class="card-title">${esc(e.description || e.categorie || 'Dépense')}</span>
           <span class="card-amount">${money(e.totalTTC)}</span>
         </div>
         <div class="card-meta">
@@ -603,6 +747,7 @@ function renderList(rows) {
           ${e.totalTVA ? `<span>TVA ${money(e.totalTVA)}</span>` : ''}
           ${!(e.images || []).length ? '<span style="color:#c0392b">sans justificatif</span>' : ''}
         </div>
+        <div class="badges" style="margin-top:6px">${badges(e)}${rembButton(e)}</div>
       </div>
       ${(e.images || []).length ? `<img class="thumb" src="${esc(e.images[0])}" alt="" loading="lazy" onclick="event.stopPropagation(); openLbx(this.src)">` : ''}
     </div>`).join('') + `<div class="cards-total"><span>Total (${rows.length})</span><span>${money(sum('totalTTC'))}</span></div>`;
@@ -612,6 +757,22 @@ function renderList(rows) {
 function renderCatChips() {
   $('catChips').innerHTML = CATEGORIES.map(c =>
     `<button type="button" class="chip ${form.categorie === c ? 'active' : ''}" onclick="setCategorie('${c}')">${c}</button>`).join('');
+}
+function setImputation(v, silent = false) {
+  form.imputation = v;
+  $('impSoc').classList.toggle('active', v === 'societe');
+  $('impCli').classList.toggle('active', v === 'client');
+  $('impSoc').setAttribute('aria-pressed', v === 'societe');
+  $('impCli').setAttribute('aria-pressed', v === 'client');
+  $('fClientWrap').hidden = v !== 'client';
+  $('fClientWrap').classList.remove('invalid');
+  if (!silent) { dirty = true; if (v === 'client') $('fClient').focus(); }
+}
+function onRembourseToggle(silent = false) {
+  const on = $('fRembourse').checked;
+  $('fRembLeWrap').hidden = !on;
+  if (on && !$('fRembLe').value) $('fRembLe').value = todayISO();
+  if (!silent) dirty = true;
 }
 function setCategorie(c) { form.categorie = c; dirty = true; renderCatChips(); $('catChips').classList.remove('invalid'); }
 
@@ -633,6 +794,11 @@ function openModal(exp = null, keep = null) {
   $('fDesc').value    = exp?.description || '';
   $('fClient').value  = exp?.client || keep?.client || '';
   $('fProjet').value  = exp?.projet || keep?.projet || '';
+  setImputation(exp ? (exp.client ? 'client' : 'societe') : (keep?.imputation || 'societe'), true);
+  $('fAvance').checked = exp ? !!exp.avance : !!keep?.avance;
+  $('fRembourse').checked = !!exp?.rembourse;
+  $('fRembLe').value = exp?.rembourseLe || '';
+  onRembourseToggle(true);
   $('fComment').value = exp?.commentaire || '';
   $('previewGrid').innerHTML = '';
   $('vatLines').innerHTML = '';
@@ -774,6 +940,9 @@ function validateForm() {
   if (!montantOk) errors.push('le montant TTC');
   $('catChips').classList.toggle('invalid', !form.categorie);
   if (!form.categorie) errors.push('la catégorie');
+  const clientOk = form.imputation !== 'client' || $('fClient').value.trim();
+  $('fClientWrap').classList.toggle('invalid', !clientOk);
+  if (!clientOk) errors.push('le client de la mission');
   if (errors.length) return `Merci de renseigner ${errors.join(', ')}.`;
   for (const l of form.lines) {
     if (!l.rate || isNaN(l.rate) || l.rate <= 0 || l.rate > 100) return 'Un taux de TVA est invalide (entre 0 et 100 %).';
@@ -794,7 +963,11 @@ async function saveExpense(andNew) {
   fd.append('montant',     String(round2(parseNum($('fMontant').value))));
   fd.append('categorie',   form.categorie);
   fd.append('description', $('fDesc').value);
-  fd.append('client',      $('fClient').value);
+  fd.append('imputation',  form.imputation);
+  fd.append('client',      form.imputation === 'client' ? $('fClient').value : '');
+  fd.append('avance',      $('fAvance').checked ? '1' : '0');
+  fd.append('rembourse',   $('fRembourse').checked ? '1' : '0');
+  fd.append('rembourseLe', $('fRembourse').checked ? $('fRembLe').value : '');
   fd.append('projet',      $('fProjet').value);
   fd.append('commentaire', $('fComment').value);
   fd.append('vatLines',    JSON.stringify(form.lines.filter(l => l.ttc > 0).map(l => ({ rate: l.rate, ttc: round2(l.ttc) }))));
@@ -808,7 +981,8 @@ async function saveExpense(andNew) {
     const res = await fetch(form.id ? `/api/expenses/${form.id}` : '/api/expenses', { method: form.id ? 'PUT' : 'POST', body: fd });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) { showFormError(json.error || "Erreur lors de l'enregistrement."); return; }
-    const keep = { mois: $('fMois').value, client: $('fClient').value, projet: $('fProjet').value, categorie: form.categorie };
+    const keep = { mois: $('fMois').value, client: $('fClient').value, projet: $('fProjet').value, categorie: form.categorie,
+                   imputation: form.imputation, avance: $('fAvance').checked };
     toast(form.id ? 'Dépense mise à jour ✓' : 'Dépense ajoutée ✓');
     dirty = false;
     await load();
@@ -911,6 +1085,9 @@ function openExport(type) {
   $('menu').hidden = true;
   exportType = type;
   $('exportTitle').textContent = type === 'excel' ? 'Exporter en Excel' : 'Exporter en PDF';
+  $('expImput').innerHTML = imputationOptions($('fltImput').value, 'Toutes (société et clients)');
+  $('expStatut').value = $('fltStatut').value;
+  $('expAvance').checked = $('fltAvance').checked;
   const months = [...new Set(expenses.map(e => dateToMois(e.mois)).filter(Boolean))].sort().reverse();
   const counts = {};
   expenses.forEach(e => { const m = dateToMois(e.mois); if (m) counts[m] = (counts[m] || 0) + 1; });
@@ -928,7 +1105,12 @@ function closeExport() { $('exportOverlay').classList.remove('open'); }
 function doExport() {
   const selected = [...document.querySelectorAll('#exportMonthList input:checked')].map(cb => cb.value);
   if (!selected.length) { toast('Sélectionnez au moins un mois', true); return; }
-  window.location.href = `/api/export/${exportType}?${selected.map(m => `mois[]=${m}`).join('&')}`;
+  const qs = new URLSearchParams();
+  selected.forEach(m => qs.append('mois[]', m));
+  if ($('expImput').value) qs.set('client', $('expImput').value);
+  if ($('expStatut').value) qs.set('statut', $('expStatut').value);
+  if ($('expAvance').checked) qs.set('avance', '1');
+  window.location.href = `/api/export/${exportType}?${qs}`;
   closeExport();
 }
 

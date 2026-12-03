@@ -93,3 +93,24 @@ test('normalizeExpense : lignes TVA à 0 € ignorées', () => {
   const e = normalizeExpense({ ...base, vatLines: '[{"rate":20,"ttc":0},{"rate":10,"ttc":120}]' });
   assert.equal(e.vat_lines.length, 1);
 });
+
+test('imputation : société par défaut, client si mission', () => {
+  assert.equal(normalizeExpense(base).client, '');
+  assert.equal(normalizeExpense({ ...base, imputation: 'client', client: ' ACME ' }).client, 'ACME');
+  assert.equal(normalizeExpense({ ...base, imputation: 'societe', client: 'ACME' }).client, '', 'imputation société ignore le client');
+  assert.equal(normalizeExpense({ ...base, client: 'datatilt' }).client, '', 'le nom de la société vaut imputation société');
+  assert.throws(() => normalizeExpense({ ...base, imputation: 'client', client: '' }), /Client obligatoire/);
+});
+
+test('avance et remboursement', () => {
+  const e = normalizeExpense({ ...base, avance: '1', rembourse: 'true', rembourseLe: '2026-12-01' });
+  assert.equal(e.avance, true);
+  assert.equal(e.rembourse, true);
+  assert.equal(e.rembourse_le, '2026-12-01');
+  const d = normalizeExpense({ ...base, rembourse: '1' });
+  assert.match(d.rembourse_le, /^\d{4}-\d{2}-\d{2}$/, 'date du jour par défaut');
+  const n = normalizeExpense({ ...base, avance: '0', rembourse: '0', rembourseLe: '2026-12-01' });
+  assert.equal(n.avance, false);
+  assert.equal(n.rembourse_le, null, 'pas de date si non remboursée');
+  assert.throws(() => normalizeExpense({ ...base, rembourse: '1', rembourseLe: '2026-02-31x' }), /remboursement/);
+});

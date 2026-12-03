@@ -28,3 +28,9 @@ CREATE INDEX IF NOT EXISTS expenses_mois_idx ON expenses (mois);
 -- v2.1 : montant TTC indépendant de la catégorie + TVA à taux manuel
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS montant   numeric NOT NULL DEFAULT 0;
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS tva_autre numeric NOT NULL DEFAULT 0;
+
+-- v2.2 : avance pour la société, suivi du remboursement
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS avance       boolean NOT NULL DEFAULT false;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS rembourse    boolean NOT NULL DEFAULT false;
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS rembourse_le text;
+CREATE INDEX IF NOT EXISTS expenses_client_idx ON expenses (client);

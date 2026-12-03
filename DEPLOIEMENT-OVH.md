@@ -71,6 +71,17 @@ puis `tar -xzf backups/uploads-AAAA-MM-JJ.tar.gz`.
 cd ~/ndf && git pull && docker compose up -d --build
 ```
 
+## Imputation, avances et remboursements
+
+- **Imputation** : par défaut une dépense est imputée à la société (`SOCIETE`, Datatilt si non renseigné dans `.env`).
+  Choisir « Mission client » impose un nom de client : la dépense est à refacturer à ce client.
+- **Avance pour la société** : case à cocher pour les frais payés de sa poche pour une mission (vol, hôtel…).
+- **Remboursement** : chaque dépense est « à rembourser » ou « remboursée le … » ; bascule d'un clic dans la liste,
+  ou en lot sur toutes les dépenses affichées (après filtrage).
+- **Export par client** : la fenêtre d'export filtre par imputation, statut de remboursement et avances.
+  L'Excel contient une feuille « Par client » (totaux TTC / HT / TVA, avances, reste à rembourser).
+  Les anciennes dépenses sont imputées à la société et « à rembourser » après la migration.
+
 ## Développement en local (sans Docker)
 
 ```bash
