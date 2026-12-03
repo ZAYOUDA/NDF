@@ -233,6 +233,7 @@
       <input type="file" accept=".xlsx" style="display:none" onchange="importExcel(event)">
     </label>
     <button class="btn-primary" onclick="openModal()">+ Nouvelle NDF</button>
+    <button class="btn-ghost" onclick="logout()" title="Se déconnecter">⎋</button>
   </div>
 </header>
 
@@ -414,6 +415,18 @@
 <div class="toast" id="toast"></div>
 
 <script>
+// ── Session : renvoie vers la page de connexion si la session a expiré ──
+const _fetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const res = await _fetch(...args);
+  if (res.status === 401) { window.location.href = '/login.html'; throw new Error('Non authentifié'); }
+  return res;
+};
+async function logout() {
+  await fetch('/api/logout', { method: 'POST' });
+  window.location.href = '/login.html';
+}
+
 const VAT_RATES   = [2.6, 5.5, 10, 20];
 let expenses      = [];
 let currentMois   = '';

@@ -1,17 +1,33 @@
-require('dotenv').config();
-const express    = require('express');
-const multer     = require('multer');
-const ExcelJS    = require('exceljs');
+require('dotenv').config({ quiet: true });
+const express     = require('express');
+const multer      = require('multer');
+const ExcelJS     = require('exceljs');
 const PDFDocument = require('pdfkit');
-const path       = require('path');
-const fs         = require('fs');
-const https      = require('https');
+const path        = require('path');
+const fs          = require('fs');
+const https       = require('https');
+const crypto      = require('crypto');
+const db          = require('./db');
+const auth        = require('./auth');
+
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL manquant (ex : postgres://ndf:motdepasse@localhost:5432/ndf). Voir .env.example');
+  process.exit(1);
+}
 
 const app  = express();
 const PORT = process.env.PORT || 3000;
-const USE_SUPABASE = !!process.env.SUPABASE_URL;
+const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, 'uploads'));
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-console.log(`Mode : ${USE_SUPABASE ? '🟢 PROD (Supabase)' : '🟡 DEV (local JSON)'}`);
+app.set('trust proxy', 1); // derrière Nginx
+app.use(express.json());
+
+// ── Auth (protège tout sauf la page de login) ─────────────
+auth.setup(app);
+
+app.use(express.static(path.join(__dirname, 'public')));
+app.use('/uploads', express.static(UPLOAD_DIR));
 
 // ── Multer ────────────────────────────────────────────────
 const imgFilter  = (req, file, cb) =>
@@ -19,38 +35,18 @@ const imgFilter  = (req, file, cb) =>
 const xlsxFilter = (req, file, cb) =>
   file.mimetype.includes('spreadsheet') || file.originalname.endsWith('.xlsx') ? cb(null, true) : cb(new Error('Fichier Excel uniquement'));
 
-let upload;
-if (USE_SUPABASE) {
-  upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20*1024*1024 }, fileFilter: imgFilter });
-} else {
-  const UPLOAD_DIR = path.join(__dirname, 'uploads');
-  if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR);
-  upload = multer({
-    storage: multer.diskStorage({
-      destination: UPLOAD_DIR,
-      filename: (req, file, cb) => cb(null, `${crypto.randomUUID()}${path.extname(file.originalname)||'.jpg'}`),
-    }),
-    limits: { fileSize: 20*1024*1024 },
-    fileFilter: imgFilter,
-  });
-}
-
-app.use(express.json());
-app.use(express.static(path.join(__dirname, 'public')));
-if (!USE_SUPABASE) app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-
-// ── Supabase (PROD) ───────────────────────────────────────
-let supabase;
-const BUCKET = 'receipts';
-if (USE_SUPABASE) {
-  const { createClient } = require('@supabase/supabase-js');
-  supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_KEY);
-}
-
-// ── Local DB (DEV) ────────────────────────────────────────
-const DATA_FILE = path.join(__dirname, 'data.json');
-function readDB()    { try { return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { return { nextId: 1, expenses: [] }; } }
-function writeDB(db) { fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2)); }
+const IMG_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.heif']);
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      cb(null, `${crypto.randomUUID()}${IMG_EXT.has(ext) ? ext : '.jpg'}`);
+    },
+  }),
+  limits: { fileSize: 20*1024*1024 },
+  fileFilter: imgFilter,
+});
 
 // ── Helpers communs ───────────────────────────────────────
 function computeTotals(vatLines, transport, repas) {
@@ -88,147 +84,90 @@ function mapRow(row) {
     tva_10:      parseFloat(row.tva_10)    || 0,
     tva_20:      parseFloat(row.tva_20)    || 0,
     images:      row.images      || [],
-    createdAt:   row.created_at  || row.createdAt,
+    createdAt:   row.created_at,
   };
 }
 
-async function uploadImages(files) {
-  if (USE_SUPABASE) {
-    const urls = [];
-    for (const file of files) {
-      const ext = path.extname(file.originalname)||'.jpg';
-      const filename = `${crypto.randomUUID()}${ext}`;
-      const { error } = await supabase.storage.from(BUCKET).upload(filename, file.buffer, { contentType: file.mimetype, upsert: false });
-      if (error) throw error;
-      const { data } = supabase.storage.from(BUCKET).getPublicUrl(filename);
-      urls.push(data.publicUrl);
-    }
-    return urls;
-  } else {
-    return (files||[]).map(f => `/uploads/${f.filename}`);
-  }
-}
-
-async function deleteImages(urls) {
-  if (USE_SUPABASE) {
-    const paths = urls.map(u => u.split(`${BUCKET}/`)[1]).filter(Boolean);
-    if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
-  } else {
-    urls.forEach(url => { try { fs.unlinkSync(path.join(__dirname, url)); } catch {} });
-  }
-}
-
-// ── API : liste ───────────────────────────────────────────
-app.get('/api/expenses', async (req, res) => {
-  if (USE_SUPABASE) {
-    const { data, error } = await supabase.from('expenses').select('*').order('id', { ascending: true });
-    if (error) return res.status(500).json({ error: error.message });
-    return res.json(data.map(mapRow));
-  }
-  const db = readDB();
-  res.json(db.expenses.map(mapRow));
-});
-
-// ── API : ajout ───────────────────────────────────────────
-app.post('/api/expenses', upload.array('images', 20), async (req, res) => {
-  const { description, client, projet, mois, categorie, transport, repas, commentaire, vatLines } = req.body;
+// Construit la ligne à enregistrer à partir du formulaire
+function rowFromBody(body, images) {
+  const { description, client, projet, mois, categorie, transport, repas, commentaire, vatLines } = body;
   const parsedVat = JSON.parse(vatLines||'[]');
   const totals    = computeTotals(parsedVat, transport, repas);
-  const images    = await uploadImages(req.files||[]);
-
-  if (USE_SUPABASE) {
-    const { data, error } = await supabase.from('expenses').insert([{
-      description: description||'', client: client||'', projet: projet||'',
-      mois: mois||'', categorie: categorie||'',
-      transport: parseFloat(transport)||0, repas: parseFloat(repas)||0,
-      commentaire: commentaire||'', vat_lines: parsedVat, images,
-      total_ttc: totals.total_ttc, total_ht: totals.total_ht,
-      tva_2_6: totals.tva_2_6, tva_5_5: totals.tva_5_5, tva_10: totals.tva_10, tva_20: totals.tva_20,
-    }]).select().single();
-    if (error) return res.status(500).json({ error: error.message });
-    return res.json(mapRow(data));
-  }
-
-  const db = readDB();
-  const row = {
-    id: db.nextId++,
+  return {
     description: description||'', client: client||'', projet: projet||'',
     mois: mois||'', categorie: categorie||'',
     transport: parseFloat(transport)||0, repas: parseFloat(repas)||0,
     commentaire: commentaire||'', vat_lines: parsedVat, images,
-    total_ttc: totals.total_ttc, total_ht: totals.total_ht,
-    tva_2_6: totals.tva_2_6, tva_5_5: totals.tva_5_5, tva_10: totals.tva_10, tva_20: totals.tva_20,
-    created_at: new Date().toISOString(),
+    ...totals,
   };
-  db.expenses.push(row);
-  writeDB(db);
-  res.json(mapRow(row));
-});
+}
+
+// Chemin disque d'une image /uploads/<fichier> (null si ce n'est pas un upload local)
+function localImagePath(url) {
+  if (typeof url !== 'string' || !url.startsWith('/uploads/')) return null;
+  return path.join(UPLOAD_DIR, path.basename(url));
+}
+
+function deleteImages(urls) {
+  for (const url of urls) {
+    const p = localImagePath(url);
+    if (p) fs.unlink(p, () => {});
+  }
+}
+
+const uploadedPaths = files => (files||[]).map(f => `/uploads/${f.filename}`);
+
+// Enveloppe async : les erreurs remontent au gestionnaire d'erreurs
+const h = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+// ── API : liste ───────────────────────────────────────────
+app.get('/api/expenses', h(async (req, res) => {
+  res.json((await db.list()).map(mapRow));
+}));
+
+// ── API : ajout ───────────────────────────────────────────
+app.post('/api/expenses', upload.array('images', 20), h(async (req, res) => {
+  const images = uploadedPaths(req.files);
+  try {
+    const row = await db.insert(rowFromBody(req.body, images));
+    res.json(mapRow(row));
+  } catch (err) {
+    deleteImages(images);
+    throw err;
+  }
+}));
 
 // ── API : modification ────────────────────────────────────
-app.put('/api/expenses/:id', upload.array('images', 20), async (req, res) => {
+app.put('/api/expenses/:id', upload.array('images', 20), h(async (req, res) => {
   const id = parseInt(req.params.id);
-  const { description, client, projet, mois, categorie, transport, repas, commentaire, vatLines, removeImages } = req.body;
-  const toRemove  = removeImages ? JSON.parse(removeImages) : [];
-  const parsedVat = JSON.parse(vatLines||'[]');
-  const totals    = computeTotals(parsedVat, transport, repas);
+  const added = uploadedPaths(req.files);
+  const existing = await db.get(id);
+  if (!existing) { deleteImages(added); return res.status(404).json({ error: 'Non trouvé' }); }
 
-  if (USE_SUPABASE) {
-    const { data: existing } = await supabase.from('expenses').select('images').eq('id', id).single();
-    if (!existing) return res.status(404).json({ error: 'Non trouvé' });
-    await deleteImages(toRemove);
-    const images = [...(existing.images||[]).filter(u => !toRemove.includes(u)), ...await uploadImages(req.files||[])];
-    const { data, error } = await supabase.from('expenses').update({
-      description: description||'', client: client||'', projet: projet||'',
-      mois: mois||'', categorie: categorie||'',
-      transport: parseFloat(transport)||0, repas: parseFloat(repas)||0,
-      commentaire: commentaire||'', vat_lines: parsedVat, images,
-      total_ttc: totals.total_ttc, total_ht: totals.total_ht,
-      tva_2_6: totals.tva_2_6, tva_5_5: totals.tva_5_5, tva_10: totals.tva_10, tva_20: totals.tva_20,
-    }).eq('id', id).select().single();
-    if (error) return res.status(500).json({ error: error.message });
-    return res.json(mapRow(data));
-  }
+  // On ne supprime que des images appartenant réellement à cette dépense
+  const requested = req.body.removeImages ? JSON.parse(req.body.removeImages) : [];
+  const toRemove  = (existing.images||[]).filter(u => requested.includes(u));
+  const images    = [...(existing.images||[]).filter(u => !toRemove.includes(u)), ...added];
 
-  const db = readDB();
-  const idx = db.expenses.findIndex(e => e.id === id);
-  if (idx === -1) return res.status(404).json({ error: 'Non trouvé' });
-  await deleteImages(toRemove);
-  const images = [...(db.expenses[idx].images||[]).filter(u => !toRemove.includes(u)), ...await uploadImages(req.files||[])];
-  db.expenses[idx] = { ...db.expenses[idx], description: description||'', client: client||'', projet: projet||'', mois: mois||'', categorie: categorie||'', transport: parseFloat(transport)||0, repas: parseFloat(repas)||0, commentaire: commentaire||'', vat_lines: parsedVat, images, total_ttc: totals.total_ttc, total_ht: totals.total_ht, tva_2_6: totals.tva_2_6, tva_5_5: totals.tva_5_5, tva_10: totals.tva_10, tva_20: totals.tva_20 };
-  writeDB(db);
-  res.json(mapRow(db.expenses[idx]));
-});
+  const row = await db.update(id, rowFromBody(req.body, images));
+  deleteImages(toRemove);
+  res.json(mapRow(row));
+}));
 
 // ── API : suppression ─────────────────────────────────────
-app.delete('/api/expenses/:id', async (req, res) => {
+app.delete('/api/expenses/:id', h(async (req, res) => {
   const id = parseInt(req.params.id);
-  if (USE_SUPABASE) {
-    const { data: existing } = await supabase.from('expenses').select('images').eq('id', id).single();
-    if (existing?.images?.length) await deleteImages(existing.images);
-    await supabase.from('expenses').delete().eq('id', id);
-    return res.json({ ok: true });
+  const existing = await db.get(id);
+  if (existing) {
+    await db.remove(id);
+    deleteImages(existing.images||[]);
   }
-  const db = readDB();
-  const row = db.expenses.find(e => e.id === id);
-  if (row?.images?.length) await deleteImages(row.images);
-  db.expenses = db.expenses.filter(e => e.id !== id);
-  writeDB(db);
   res.json({ ok: true });
-});
+}));
 
 // ── Requête expenses filtrée ──────────────────────────────
 async function getExpenses(moisFilter) {
-  if (USE_SUPABASE) {
-    let q = supabase.from('expenses').select('*').order('mois').order('id');
-    if (moisFilter.length) q = q.or(moisFilter.map(m => `mois.like.${m}%`).join(','));
-    const { data } = await q;
-    return (data||[]).map(mapRow);
-  }
-  const db = readDB();
-  let rows = db.expenses.map(mapRow);
-  if (moisFilter.length) rows = rows.filter(e => moisFilter.some(m => (e.mois||'').startsWith(m)));
-  return rows.sort((a,b) => (a.mois||'').localeCompare(b.mois||'')||a.id-b.id);
+  return (await db.listByMonths(moisFilter)).map(mapRow);
 }
 
 // ── Import Excel ──────────────────────────────────────────
@@ -340,14 +279,7 @@ app.post('/api/import/excel', uploadXlsx.single('file'), async (req, res) => {
 
     if (!toInsert.length) return res.json({ imported: 0 });
 
-    if (USE_SUPABASE) {
-      const { error } = await supabase.from('expenses').insert(toInsert);
-      if (error) return res.status(500).json({ error: error.message });
-    } else {
-      const db = readDB();
-      toInsert.forEach(row => { db.expenses.push({ ...row, id: db.nextId++, created_at: new Date().toISOString() }); });
-      writeDB(db);
-    }
+    await db.insertMany(toInsert);
 
     res.json({ imported: toInsert.length });
   } catch (err) {
@@ -356,7 +288,7 @@ app.post('/api/import/excel', uploadXlsx.single('file'), async (req, res) => {
 });
 
 // ── Export Excel ──────────────────────────────────────────
-app.get('/api/export/excel', async (req, res) => {
+app.get('/api/export/excel', h(async (req, res) => {
   const moisFilter = [].concat(req.query['mois[]']||req.query.mois||[]).filter(Boolean);
   const expenses   = await getExpenses(moisFilter);
 
@@ -416,7 +348,7 @@ app.get('/api/export/excel', async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="NDF_${new Date().toISOString().slice(0,10)}.xlsx"`);
   await wb.xlsx.write(res);
   res.end();
-});
+}));
 
 // ── Export PDF ────────────────────────────────────────────
 function fetchImageBuffer(url, redirects=5) {
@@ -432,12 +364,14 @@ function fetchImageBuffer(url, redirects=5) {
   });
 }
 
-async function readImageBuffer(urlOrPath) {
-  if (urlOrPath.startsWith('http')) return fetchImageBuffer(urlOrPath);
-  return fs.readFileSync(path.join(__dirname, urlOrPath));
+async function readImageBuffer(url) {
+  const local = localImagePath(url);
+  if (local) return fs.promises.readFile(local);
+  if (url.startsWith('https://')) return fetchImageBuffer(url); // anciennes URL éventuelles
+  throw new Error('Image introuvable');
 }
 
-app.get('/api/export/pdf', async (req, res) => {
+app.get('/api/export/pdf', h(async (req, res) => {
   const moisFilter = [].concat(req.query['mois[]']||req.query.mois||[]).filter(Boolean);
   const expenses   = await getExpenses(moisFilter);
 
@@ -530,7 +464,19 @@ app.get('/api/export/pdf', async (req, res) => {
     }
   }
   doc.end();
+}));
+
+// ── Erreurs ───────────────────────────────────────────────
+app.use((err, req, res, next) => {
+  console.error(err);
+  if (res.headersSent) return res.end();
+  const status = err instanceof multer.MulterError || err.message === 'Images uniquement' || err.message === 'Fichier Excel uniquement' ? 400 : 500;
+  res.status(status).json({ error: err.message });
 });
 
-app.listen(PORT, () => console.log(`NDF App : http://localhost:${PORT}`));
+// ── Démarrage ─────────────────────────────────────────────
+db.init()
+  .then(() => app.listen(PORT, () => console.log(`NDF App v2 : http://localhost:${PORT}`)))
+  .catch(err => { console.error('Connexion PostgreSQL impossible :', err.message); process.exit(1); });
+
 module.exports = app;

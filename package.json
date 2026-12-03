@@ -1,21 +1,24 @@
 {
   "name": "ndf-app",
-  "version": "1.0.0",
-  "main": "index.js",
+  "version": "2.0.0",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js",
+    "migrate": "node scripts/migrate.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
+  "description": "Notes de frais — v2 auto-hébergée (OVH + PostgreSQL)",
   "dependencies": {
-    "@supabase/supabase-js": "^2.108.2",
     "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",
     "express": "^5.2.1",
     "multer": "^2.1.1",
     "pdfkit": "^0.19.1",
-    "uuid": "^14.0.0"
+    "pg": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Connexion — Notes de Frais</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #f4f4f4; color: #0a0a0a; min-height: 100vh; display: flex; align-items: center; justify-content: center; font-size: 13px; padding: 16px; }
+  .card { background: #fff; border: 0.5px solid #e4e4e4; border-radius: 10px; padding: 28px; width: 100%; max-width: 340px; }
+  h1 { font-size: 16px; font-weight: 500; margin-bottom: 4px; }
+  p  { color: #999; font-size: 12px; margin-bottom: 20px; }
+  label { display: block; font-size: 11px; color: #666; margin-bottom: 6px; }
+  input { width: 100%; padding: 9px 11px; border: 0.5px solid #d8d8d8; border-radius: 6px; font-size: 14px; font-family: inherit; }
+  input:focus { outline: none; border-color: #0a0a0a; }
+  button { width: 100%; margin-top: 14px; background: #0a0a0a; color: #fff; border: none; padding: 10px; border-radius: 6px; cursor: pointer; font-size: 13px; font-family: inherit; }
+  button:hover { background: #222; }
+  button:disabled { opacity: .6; cursor: default; }
+  .err { color: #c0392b; font-size: 12px; margin-top: 10px; min-height: 16px; }
+</style>
+</head>
+<body>
+<form class="card" id="form">
+  <h1>Notes de Frais</h1>
+  <p>Connecte-toi pour accéder à tes dépenses.</p>
+  <label for="pw">Mot de passe</label>
+  <input type="password" id="pw" autocomplete="current-password" autofocus required>
+  <button type="submit" id="btn">Se connecter</button>
+  <div class="err" id="err"></div>
+</form>
+<script>
+document.getElementById('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('btn'), err = document.getElementById('err');
+  btn.disabled = true; err.textContent = '';
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: document.getElementById('pw').value }),
+    });
+    if (res.ok) { window.location.href = '/'; return; }
+    err.textContent = (await res.json().catch(() => ({}))).error || 'Erreur de connexion';
+  } catch { err.textContent = 'Serveur injoignable'; }
+  btn.disabled = false;
+});
+</script>
+</body>
+</html>
