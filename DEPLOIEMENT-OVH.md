@@ -81,6 +81,8 @@ cd ~/ndf && git pull && docker compose up -d --build
   ou en lot sur toutes les dépenses affichées (après filtrage).
 - **Remboursement par mois** : une case par mois coche (ou décoche) toutes ses dépenses d'un coup ; un mois partiellement
   remboursé affiche le reste dû. L'Excel contient une feuille « Par mois » (statut, date, reste à rembourser).
+- **Tableau de bord** (onglet en haut) : indicateurs par mois, depuis janvier, 12 mois glissants, par année ou depuis le début,
+  comparés à la période précédente ; graphiques par mois, par catégorie et par imputation ; détail mensuel.
 - **Export par client** : la fenêtre d'export filtre par imputation, statut de remboursement et type.
   L'Excel contient une feuille « Par client » (totaux TTC / HT / TVA, notes de frais et avances, reste à rembourser pour chacun).
   Les anciennes dépenses sont imputées à la société et « à rembourser » après la migration.

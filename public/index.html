@@ -277,17 +277,96 @@
     .vat-line .calc { grid-column: 2 / 4; grid-row: 2; }
     .vat-line .rm { grid-column: 3; grid-row: 1; }
   }
+
+  /* ── Onglets ── */
+  .header-left { display: flex; align-items: center; gap: 16px; min-width: 0; }
+  .tabs { display: flex; gap: 2px; background: var(--bg); padding: 3px; border-radius: 9px; }
+  .tab { border: none; background: transparent; padding: 6px 12px; border-radius: 7px; font-size: 13px; color: #555; cursor: pointer; white-space: nowrap; }
+  .tab.active { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  .show-sm { display: none; }
+
+  /* ── Tableau de bord ── */
+  #viewDash { --s-ndf: #257de0; --s-av: #f47230; }
+  .dash-filters { margin: 0 0 8px; }
+  .dash-filters .seg { flex: 0 1 auto; }
+  .dash-filters .seg-btn { min-height: 28px; padding: 4px 12px; white-space: nowrap; }
+  .dash-scope { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .kpis .stat .delta { font-size: 11.5px; color: var(--ink2); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  .panel { background: var(--card); border: 0.5px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .panel.wide { grid-column: 1 / -1; }
+  .panel h3 { font-size: 13px; font-weight: 600; }
+  .panel .ph-sub { font-size: 12px; color: var(--muted); margin: 2px 0 12px; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--ink2); margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .legend .ok { color: var(--ok); font-style: normal; font-weight: 600; margin-right: 4px; }
+  .dash-empty { color: var(--faint); font-size: 12.5px; padding: 30px 0; text-align: center; }
+  /* histogramme mensuel */
+  .cc-plot { position: relative; height: 220px; }
+  .cc-tick { position: absolute; left: 48px; right: 0; border-top: 1px solid var(--line2); }
+  .cc-tick span { position: absolute; right: calc(100% + 6px); top: 0; transform: translateY(-50%); font-size: 10.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cc-cols { position: absolute; left: 48px; right: 0; top: 0; bottom: 0; display: flex; }
+  .cc-col { flex: 1; position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
+  .cc-col.hover { background: rgba(0,0,0,.04); }
+  .cc-col.dim .cc-stack { opacity: .35; }
+  .cc-stack { width: min(24px, 62%); display: flex; flex-direction: column-reverse; gap: 2px; border-radius: 4px 4px 0 0; overflow: hidden; }
+  .cc-stack .seg-n { background: var(--s-ndf); flex-basis: 0; min-height: 1px; }
+  .cc-stack .seg-a { background: var(--s-av); flex-basis: 0; min-height: 1px; }
+  .cc-val { position: absolute; left: 50%; transform: translateX(-50%); margin-bottom: 4px; font-size: 11px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .cc-x { display: flex; margin-left: 48px; border-top: 1px solid #c8c8c8; padding-top: 5px; }
+  .cc-x span { flex: 1; min-width: 0; text-align: center; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .cc-x .ok { color: var(--ok); font-style: normal; font-weight: 600; margin-left: 2px; }
+  /* barres horizontales */
+  .hb-row { display: grid; grid-template-columns: minmax(70px, 120px) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 4px 6px; margin: 0 -6px; border-radius: 6px; }
+  .hb-row.hover { background: rgba(0,0,0,.04); }
+  .hb-l { font-size: 12.5px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hb-l small { color: var(--muted); font-size: 11px; }
+  .hb-bar { display: block; height: 12px; background: var(--s-ndf); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .hb-v { font-size: 12.5px; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+  /* info-bulle */
+  .dtip { position: fixed; z-index: 120; background: #111; color: #fff; font-size: 12px; line-height: 1.55; padding: 8px 11px; border-radius: 8px; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); max-width: 260px; }
+  .dtip b { font-weight: 600; }
+  .dtip .k { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+  .dtip .m { color: #bbb; }
+  /* tableau mensuel */
+  .dt-wrap { overflow-x: auto; }
+  .dash-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .dash-table th { text-align: right; font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: #999; font-weight: 500; padding: 8px; border-bottom: 0.5px solid var(--line); white-space: nowrap; }
+  .dash-table td { padding: 8px; border-bottom: 0.5px solid var(--line2); text-align: right; white-space: nowrap; }
+  .dash-table th:first-child, .dash-table td:first-child { text-align: left; }
+  .dash-table th:last-child, .dash-table td:last-child { text-align: left; }
+  .dash-table tfoot td { font-weight: 600; border-bottom: none; }
+  .st-ok { color: var(--ok); } .st-du { color: #8A3D04; }
+  @media (max-width: 760px) {
+    .header-left { gap: 8px; }
+    .tab { padding: 6px 10px; }
+    .show-sm { display: inline; }
+    .dash-filters .seg { width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .dash-filters .seg-btn { flex: 1 0 auto; padding: 4px 10px; }
+    .dash-grid { grid-template-columns: minmax(0, 1fr); }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpis .stat .val { font-size: 16px; }
+    .kpis .stat .sub { white-space: normal; }
+    .panel { padding: 14px 12px; }
+  }
   .fab { display: none; position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 50%; background: var(--ink); color: #fff; border: none; font-size: 26px; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(0,0,0,.25); z-index: 40; cursor: pointer; }
 </style>
 </head>
 <body>
 
 <header class="header">
-  <span class="header-logo">Notes de Frais</span>
+  <div class="header-left">
+    <span class="header-logo hide-sm">Notes de Frais</span>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" id="tabList" role="tab" aria-selected="true" onclick="setView('list')">Dépenses</button>
+      <button class="tab" id="tabDash" role="tab" aria-selected="false" onclick="setView('dash')">Tableau de bord</button>
+    </nav>
+  </div>
   <div class="header-right">
     <button class="btn-primary hide-sm" onclick="openModal()">+ Nouvelle dépense</button>
     <div class="menu">
-      <button class="btn-ghost" onclick="toggleMenu(event)" aria-haspopup="true">Exporter / Importer ▾</button>
+      <button class="btn-ghost" onclick="toggleMenu(event)" aria-haspopup="true"><span class="hide-sm">Exporter / Importer</span><span class="show-sm">Menu</span> ▾</button>
       <div class="menu-list" id="menu" hidden>
         <button onclick="openExport('excel')">↓ Exporter en Excel</button>
         <button onclick="openExport('pdf')">↓ Exporter en PDF (avec justificatifs)</button>
@@ -302,7 +381,7 @@
   </div>
 </header>
 
-<div class="page">
+<div class="page" id="viewList">
   <div class="filters">
     <div class="month-bar" id="monthBar"></div>
     <div class="search"><input type="search" id="search" placeholder="Rechercher…" oninput="render()"></div>
@@ -353,6 +432,39 @@
   <div class="cards" id="cards"></div>
   <div class="empty" id="empty" hidden></div>
 </div>
+
+
+<div class="page" id="viewDash" hidden>
+  <div class="filter-row dash-filters">
+    <div class="seg" id="dashPeriod" role="group" aria-label="Période">
+      <button type="button" class="seg-btn" data-p="mois" onclick="setDashPeriod('mois')">Mois</button>
+      <button type="button" class="seg-btn" data-p="ytd" onclick="setDashPeriod('ytd')">Depuis janvier</button>
+      <button type="button" class="seg-btn" data-p="12m" onclick="setDashPeriod('12m')">12 mois glissants</button>
+      <button type="button" class="seg-btn" data-p="annee" onclick="setDashPeriod('annee')">Année</button>
+      <button type="button" class="seg-btn" data-p="tout" onclick="setDashPeriod('tout')">Tout</button>
+    </div>
+    <select id="dashMonth" onchange="renderDash()" aria-label="Mois"></select>
+    <select id="dashYear" onchange="renderDash()" aria-label="Année"></select>
+    <select id="dashImput" onchange="renderDash()" aria-label="Imputation"></select>
+    <select id="dashType" onchange="renderDash()" aria-label="Type">
+      <option value="">Notes de frais et avances</option><option value="ndf">Notes de frais</option><option value="avance">Avances de frais</option>
+    </select>
+  </div>
+  <div class="dash-scope" id="dashScope"></div>
+  <div class="kpis" id="dashKpis"></div>
+  <div class="dash-grid">
+    <section class="panel wide">
+      <h3>Dépenses par mois</h3>
+      <div class="ph-sub" id="chMonthsSub">TTC, notes de frais et avances de frais</div>
+      <div class="legend"><span><i style="background:var(--s-ndf)"></i>Notes de frais</span><span><i style="background:var(--s-av)"></i>Avances de frais</span><span><b class="ok">✓</b>mois remboursé</span></div>
+      <div id="chMonths" data-chart="months"></div>
+    </section>
+    <section class="panel"><h3>Par catégorie</h3><div class="ph-sub">TTC sur la période</div><div id="chCats" data-chart="cats"></div></section>
+    <section class="panel"><h3>Par imputation</h3><div class="ph-sub">Société et missions client à refacturer</div><div id="chImput" data-chart="imput"></div></section>
+    <section class="panel wide"><h3>Détail par mois</h3><div class="ph-sub">Montants TTC sauf HT et TVA</div><div class="dt-wrap"><table class="dash-table" id="dashTable"></table></div></section>
+  </div>
+</div>
+<div class="dtip" id="dtip" hidden></div>
 
 <button class="fab" onclick="openModal()" aria-label="Nouvelle dépense">+</button>
 
@@ -644,6 +756,7 @@ function filtered() {
 }
 
 function render() {
+  if (view === 'dash') renderDash();
   renderMonthBar();
   renderMonthsRemb();
   renderFilters();
@@ -1208,8 +1321,265 @@ document.addEventListener('keydown', e => {
   }
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && $('overlay').classList.contains('open')) saveExpense(false);
 });
+
+// ── Tableau de bord ──────────────────────────────────────
+let view = 'list';
+const dash = { period: '12m' };
+const TIPS = {};
+const addMonths = (m, k) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1 + k, 1)).toISOString().slice(0, 7); };
+const monthsBetween = (a, b) => { const out = []; for (let m = a; m <= b && out.length < 600; m = addMonths(m, 1)) out.push(m); return out; };
+const lastDayOf = m => { const [y, mo] = m.split('-').map(Number); return Date.UTC(y, mo, 0); };
+const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const euros0 = n => Math.round(n).toLocaleString('fr-FR') + ' €';
+
+function setView(v) {
+  view = v;
+  $('viewList').hidden = v !== 'list';
+  $('viewDash').hidden = v !== 'dash';
+  for (const [id, on] of [['tabList', v === 'list'], ['tabDash', v === 'dash']]) {
+    $(id).classList.toggle('active', on); $(id).setAttribute('aria-selected', on);
+  }
+  history.replaceState(null, '', v === 'dash' ? '#tableau-de-bord' : location.pathname);
+  if (v === 'dash') renderDash();
+}
+function setDashPeriod(p) { dash.period = p; renderDash(); }
+
+function dashRange() {
+  const cur = todayISO().slice(0, 7);
+  const y = cur.slice(0, 4);
+  switch (dash.period) {
+    case 'mois': {
+      const m = $('dashMonth').value || cur, p = addMonths(m, -1);
+      return { from: m, to: m, prev: { from: p, to: p }, label: formatMois(m), prevLabel: formatMois(p),
+               chart: { from: addMonths(m, -11), to: m }, focus: m };
+    }
+    case 'ytd':
+      return { from: `${y}-01`, to: cur, prev: { from: `${y - 1}-01`, to: addMonths(cur, -12) },
+               label: `Depuis janvier ${y}`, prevLabel: `même période ${y - 1}` };
+    case '12m':
+      return { from: addMonths(cur, -11), to: cur, prev: { from: addMonths(cur, -23), to: addMonths(cur, -12) },
+               label: `12 mois glissants (${formatMois(addMonths(cur, -11))} – ${formatMois(cur)})`, prevLabel: '12 mois précédents' };
+    case 'annee': {
+      const a = $('dashYear').value || y;
+      return { from: `${a}-01`, to: `${a}-12`, prev: { from: `${a - 1}-01`, to: `${a - 1}-12` }, label: `Année ${a}`, prevLabel: String(a - 1) };
+    }
+    default: {
+      const ms = expenses.map(e => dateToMois(e.mois)).filter(Boolean).sort();
+      return { from: ms[0] || cur, to: ms.at(-1) || cur, prev: null, label: 'Toutes les dépenses', prevLabel: '' };
+    }
+  }
+}
+
+function dashRows(from, to) {
+  const imp = $('dashImput').value, type = $('dashType').value;
+  return expenses.filter(e => {
+    const m = dateToMois(e.mois);
+    if (!m || m < from || m > to) return false;
+    if (imp === '__societe__' && e.client) return false;
+    if (imp && imp !== '__societe__' && e.client !== imp) return false;
+    if (type === 'avance' && !e.avance) return false;
+    if (type === 'ndf' && e.avance) return false;
+    return true;
+  });
+}
+function agg(rows) {
+  const s = { n: rows.length, ttc: 0, ht: 0, tva: 0, ndf: 0, av: 0, cli: 0, du: 0, duNdf: 0, duAv: 0 };
+  for (const e of rows) {
+    s.ttc += e.totalTTC; s.ht += e.totalHT; s.tva += e.totalTVA || 0;
+    s[e.avance ? 'av' : 'ndf'] += e.totalTTC;
+    if (e.client) s.cli += e.totalTTC;
+    if (!e.rembourse) { s.du += e.totalTTC; s[e.avance ? 'duAv' : 'duNdf'] += e.totalTTC; }
+  }
+  return s;
+}
+
+function renderDashControls() {
+  const cur = todayISO().slice(0, 7);
+  const months = [...new Set([cur, ...expenses.map(e => dateToMois(e.mois)).filter(Boolean)])].sort().reverse();
+  const mSel = $('dashMonth'), mVal = mSel.value || months.find(m => expenses.some(e => dateToMois(e.mois) === m)) || cur;
+  mSel.innerHTML = months.map(m => `<option value="${m}">${formatMois(m)}</option>`).join('');
+  mSel.value = months.includes(mVal) ? mVal : cur;
+  const years = [...new Set(months.map(m => m.slice(0, 4)))];
+  const ySel = $('dashYear'), yVal = ySel.value || cur.slice(0, 4);
+  ySel.innerHTML = years.map(a => `<option value="${a}">${a}</option>`).join('');
+  ySel.value = years.includes(yVal) ? yVal : years[0];
+  const iSel = $('dashImput'), iVal = iSel.value;
+  iSel.innerHTML = imputationOptions(iVal, 'Toutes les imputations');
+  if (iSel.value !== iVal) iSel.value = '';
+  mSel.hidden = dash.period !== 'mois';
+  ySel.hidden = dash.period !== 'annee';
+  iSel.classList.toggle('on', !!iSel.value);
+  $('dashType').classList.toggle('on', !!$('dashType').value);
+  document.querySelectorAll('#dashPeriod .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.p === dash.period);
+    b.setAttribute('aria-pressed', b.dataset.p === dash.period);
+  });
+}
+
+function deltaHtml(cur, prev, r) {
+  if (!r.prev) return '';
+  if (!prev) return cur ? `<div class="delta">nouveau vs ${esc(r.prevLabel)}</div>` : '';
+  const p = (cur - prev) / prev * 100;
+  const arrow = Math.abs(p) < 0.5 ? '=' : p > 0 ? '▲' : '▼';
+  return `<div class="delta">${arrow} ${Math.abs(p).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} % vs ${esc(r.prevLabel)}</div>`;
+}
+
+function renderDash() {
+  renderDashControls();
+  const r = dashRange();
+  const rows = dashRows(r.from, r.to);
+  const s = agg(rows);
+  const prev = r.prev ? agg(dashRows(r.prev.from, r.prev.to)) : null;
+  const nbMois = monthsBetween(r.from, r.to < todayISO().slice(0, 7) || dash.period === 'tout' ? r.to : todayISO().slice(0, 7)).length || 1;
+  const delays = rows.filter(e => e.rembourse && e.rembourseLe)
+    .map(e => Math.max(0, Math.round((Date.parse(e.rembourseLe) - lastDayOf(dateToMois(e.mois))) / 864e5)));
+  const nbClients = new Set(rows.filter(e => e.client).map(e => e.client)).size;
+
+  $('dashScope').textContent = `${r.label} · ${s.n} dépense${s.n > 1 ? 's' : ''}${r.prev ? ` · comparé à ${r.prevLabel}` : ''}`;
+  const tile = (k, lbl, val, sub, delta = '') =>
+    `<div class="stat" data-kpi="${k}"><div class="lbl">${lbl}</div><div class="val">${val}</div>${delta}<div class="sub">${sub}</div></div>`;
+  $('dashKpis').innerHTML = [
+    tile('ttc', 'Total dépensé TTC', money(s.ttc), `HT ${money(s.ht)} · ${s.n} dépense${s.n > 1 ? 's' : ''}`, deltaHtml(s.ttc, prev?.ttc, r)),
+    tile('moy', 'Moyenne par mois', money(s.ttc / nbMois), `sur ${nbMois} mois`, ''),
+    tile('ndf', 'Notes de frais', money(s.ndf), `${pct(s.ndf, s.ttc)} % du total`, deltaHtml(s.ndf, prev?.ndf, r)),
+    tile('av', 'Avances de frais', money(s.av), `${pct(s.av, s.ttc)} % du total`, deltaHtml(s.av, prev?.av, r)),
+    tile('tva', 'TVA récupérable', money(s.tva), `${pct(s.tva, s.ttc)} % du TTC`, deltaHtml(s.tva, prev?.tva, r)),
+    tile('du', 'À me rembourser', money(s.du), s.du ? `NDF ${money(s.duNdf)} · Avances ${money(s.duAv)}` : (s.n ? 'Tout est remboursé' : ' ')),
+    tile('cli', 'À refacturer clients', money(s.cli), `${pct(s.cli, s.ttc)} % · ${nbClients} client${nbClients > 1 ? 's' : ''}`, deltaHtml(s.cli, prev?.cli, r)),
+    tile('delai', 'Délai de remboursement', delays.length ? `${Math.round(delays.reduce((a, b) => a + b, 0) / delays.length)} j` : '—',
+         delays.length ? `après la fin du mois · ${delays.length} dép.` : 'aucune dépense remboursée'),
+  ].join('');
+
+  renderMonthChart(r.chart || r, r.focus);
+  renderCatChart(rows, s);
+  renderImputChart(rows, s);
+  renderDashTable(r, rows);
+}
+
+function niceScale(max) {
+  const raw = max / 4, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= raw);
+  return { top: step * 4, ticks: [0, 1, 2, 3, 4].map(i => i * step) };
+}
+const axisMoney = t => t >= 10000 ? `${(t / 1000).toLocaleString('fr-FR')} k€` : `${t.toLocaleString('fr-FR')} €`;
+
+function monthsData(from, to) {
+  const by = new Map(monthsBetween(from, to).map(m => [m, { m, ndf: 0, av: 0, n: 0, du: 0, ttc: 0, ht: 0, tva: 0, cli: 0, le: '' }]));
+  for (const e of dashRows(from, to)) {
+    const g = by.get(dateToMois(e.mois));
+    g[e.avance ? 'av' : 'ndf'] += e.totalTTC; g.ttc += e.totalTTC; g.ht += e.totalHT; g.tva += e.totalTVA || 0; g.n++;
+    if (e.client) g.cli += e.totalTTC;
+    if (!e.rembourse) g.du += e.totalTTC; else if ((e.rembourseLe || '') > g.le) g.le = e.rembourseLe;
+  }
+  return [...by.values()];
+}
+function statusText(d) {
+  if (!d.n) return '';
+  if (!d.du) return `✓ Remboursé${d.le ? ' le ' + formatDate(d.le) : ''}`;
+  return d.du < d.ttc - 0.005 ? `◐ Reste ${money(d.du)}` : `○ ${money(d.du)} à rembourser`;
+}
+
+function renderMonthChart(range, focus) {
+  const data = monthsData(range.from, range.to);
+  const max = Math.max(0, ...data.map(d => d.ttc));
+  TIPS.months = data.map(d => `<b>${formatMois(d.m)}</b><br>
+    <i class="k" style="background:var(--s-ndf)"></i>Notes de frais ${money(d.ndf)}<br>
+    <i class="k" style="background:var(--s-av)"></i>Avances de frais ${money(d.av)}<br>
+    Total ${money(d.ttc)} <span class="m">· ${d.n} dépense${d.n > 1 ? 's' : ''}</span>${d.n ? '<br>' + statusText(d) : ''}`);
+  if (!max) { $('chMonths').innerHTML = '<div class="dash-empty">Aucune dépense sur la période</div>'; return; }
+  const { top, ticks } = niceScale(max);
+  const step = Math.max(1, Math.ceil(data.length / (innerWidth < 760 ? 6 : 12)));
+  const labelIdx = focus ? data.findIndex(d => d.m === focus) : data.reduce((bi, d, i, a) => d.ttc > a[bi].ttc ? i : bi, 0);
+  const xLabel = (m, i) => { const [y, mo] = m.split('-'); return MONTH_NAMES[mo - 1] + (i === 0 || mo === '01' ? ' ' + y.slice(2) : ''); };
+  $('chMonths').innerHTML = `
+    <div class="cc-plot">
+      ${ticks.map(t => `<div class="cc-tick" style="bottom:${t / top * 100}%"><span>${axisMoney(t)}</span></div>`).join('')}
+      <div class="cc-cols">${data.map((d, i) => {
+        const h = d.ttc / top * 100;
+        return `<div class="cc-col${focus && d.m !== focus ? ' dim' : ''}" data-tip="${i}" data-mois="${d.m}">
+          ${i === labelIdx && d.ttc ? `<span class="cc-val" style="bottom:${h}%">${euros0(d.ttc)}</span>` : ''}
+          <div class="cc-stack" style="height:${h}%">${d.ndf ? `<div class="seg-n" style="flex-grow:${d.ndf}"></div>` : ''}${d.av ? `<div class="seg-a" style="flex-grow:${d.av}"></div>` : ''}</div>
+        </div>`; }).join('')}</div>
+    </div>
+    <div class="cc-x">${data.map((d, i) => `<span>${i % step === 0 || d.m === focus ? xLabel(d.m, i) : ''}${d.n && !d.du ? '<i class="ok">✓</i>' : ''}</span>`).join('')}</div>`;
+}
+
+function hbars(id, items, total) {
+  if (!items.length) { $(id).innerHTML = '<div class="dash-empty">Aucune dépense sur la période</div>'; return; }
+  const max = items[0].value;
+  TIPS[$(id).dataset.chart] = items.map(it => it.tip);
+  $(id).innerHTML = items.map((it, i) => `
+    <div class="hb-row" data-tip="${i}">
+      <span class="hb-l" title="${esc(it.label)}">${esc(it.label)}${it.small ? ` <small>${esc(it.small)}</small>` : ''}</span>
+      <span class="hb-track"><span class="hb-bar" style="width:${max ? it.value / max * 100 : 0}%"></span></span>
+      <span class="hb-v">${money(it.value)}</span>
+    </div>`).join('');
+}
+function groupBy(rows, key) {
+  const m = new Map();
+  for (const e of rows) {
+    const k = key(e), g = m.get(k) || { k, ttc: 0, tva: 0, n: 0, av: 0 };
+    g.ttc += e.totalTTC; g.tva += e.totalTVA || 0; g.n++; if (e.avance) g.av += e.totalTTC;
+    m.set(k, g);
+  }
+  return [...m.values()].sort((a, b) => b.ttc - a.ttc);
+}
+function renderCatChart(rows, s) {
+  hbars('chCats', groupBy(rows, e => e.categorie || 'Sans catégorie').map(g => ({
+    label: g.k, value: g.ttc,
+    tip: `<b>${esc(g.k)}</b><br>${money(g.ttc)} <span class="m">· ${pct(g.ttc, s.ttc)} % du total</span><br>${g.n} dépense${g.n > 1 ? 's' : ''} · TVA ${money(g.tva)}`,
+  })), s.ttc);
+}
+function renderImputChart(rows, s) {
+  let groups = groupBy(rows, e => e.client || '');
+  if (groups.length > 8) {
+    const rest = groups.slice(7);
+    groups = [...groups.slice(0, 7), rest.reduce((a, g) => ({ ...a, ttc: a.ttc + g.ttc, tva: a.tva + g.tva, n: a.n + g.n, av: a.av + g.av }),
+      { k: `Autres clients (${rest.length})`, ttc: 0, tva: 0, n: 0, av: 0, other: true })];
+  }
+  hbars('chImput', groups.map(g => ({
+    label: g.k || SOCIETE, small: g.k ? '' : 'société', value: g.ttc,
+    tip: `<b>${esc(g.k || SOCIETE)}</b><br>${g.k ? 'Mission client · à refacturer' : 'Dépenses société'}<br>${money(g.ttc)} <span class="m">· ${pct(g.ttc, s.ttc)} % du total</span><br>${g.n} dépense${g.n > 1 ? 's' : ''}${g.av ? ` · dont avances ${money(g.av)}` : ''}`,
+  })), s.ttc);
+}
+function renderDashTable(r, rows) {
+  const data = monthsData(r.from, r.to).filter(d => d.n).reverse();
+  if (!data.length) { $('dashTable').innerHTML = '<tbody><tr><td class="dash-empty">Aucune dépense sur la période</td></tr></tbody>'; return; }
+  const t = agg(rows);
+  $('dashTable').innerHTML = `
+    <thead><tr><th>Mois</th><th>Dép.</th><th>TTC</th><th>HT</th><th>TVA</th><th>Notes de frais</th><th>Avances</th><th>À refacturer</th><th>Remboursement</th></tr></thead>
+    <tbody>${data.map(d => `<tr data-mois="${d.m}"><td>${formatMois(d.m)}</td><td>${d.n}</td><td>${money(d.ttc)}</td><td>${money(d.ht)}</td><td>${money(d.tva)}</td>
+      <td>${money(d.ndf)}</td><td>${money(d.av)}</td><td>${money(d.cli)}</td><td class="${d.du ? 'st-du' : 'st-ok'}">${statusText(d)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td>${t.n}</td><td>${money(t.ttc)}</td><td>${money(t.ht)}</td><td>${money(t.tva)}</td><td>${money(t.ndf)}</td><td>${money(t.av)}</td><td>${money(t.cli)}</td>
+      <td class="${t.du ? 'st-du' : 'st-ok'}">${t.du ? money(t.du) + ' à rembourser' : '✓ Tout remboursé'}</td></tr></tfoot>`;
+}
+
+// Info-bulles des graphiques (souris et toucher)
+(() => {
+  let hovered = null;
+  const hide = () => { $('dtip').hidden = true; hovered?.classList.remove('hover'); hovered = null; };
+  document.addEventListener('pointermove', ev => {
+    const el = ev.target.closest?.('#viewDash [data-tip]');
+    if (!el) { if (hovered) hide(); return; }
+    const chart = el.closest('[data-chart]')?.dataset.chart;
+    const html = TIPS[chart]?.[el.dataset.tip];
+    if (!html) return hide();
+    if (hovered !== el) { hovered?.classList.remove('hover'); hovered = el; el.classList.add('hover'); $('dtip').innerHTML = html; }
+    const tip = $('dtip'); tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = ev.clientX + 14, y = ev.clientY - h - 12;
+    if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+    if (y < 8) y = ev.clientY + 16;
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = y + 'px';
+  });
+  document.addEventListener('scroll', hide, true);
+  let rt;
+  addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => view === 'dash' && renderDash(), 150); });
+})();
+
 window.addEventListener('beforeunload', e => { if (dirty && form) { e.preventDefault(); e.returnValue = ''; } });
 
+if (location.hash === '#tableau-de-bord') setView('dash');
 load();
 </script>
 </body>

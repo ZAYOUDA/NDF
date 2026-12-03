@@ -169,7 +169,36 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
   await nov.locator('input').click();
   await desktop.waitForFunction(() => document.getElementById('sDu').textContent === '0,00 €');
 
-  // 12. Mobile : cartes + bouton flottant
+  // 12. Tableau de bord : KPI, graphiques, filtres
+  await desktop.click('#tabDash');
+  assert.ok(await desktop.isHidden('#viewList'));
+  await desktop.click('#dashPeriod [data-p="tout"]');
+  const kpi = k => desktop.textContent(`[data-kpi="${k}"] .val`);
+  assert.equal(await kpi('ttc'), '667,00 €');
+  assert.equal(await kpi('tva'), '21,73 €');
+  assert.equal(await kpi('av'), '400,00 €');
+  assert.equal(await kpi('cli'), '400,00 €');
+  assert.equal(await kpi('du'), '0,00 €');
+  assert.match(await desktop.textContent('#chCats .hb-row >> nth=0'), /Transport\s+400,00 €/);
+  assert.match(await desktop.textContent('#chImput .hb-row >> nth=0'), /ACME\s+400,00 €/);
+  assert.match(await desktop.textContent('#dashTable tbody'), /Nov\. 2026[\s\S]*✓ Remboursé/);
+  await desktop.click('#dashPeriod [data-p="mois"]');
+  await desktop.selectOption('#dashMonth', '2026-11');
+  assert.equal(await desktop.locator('#chMonths .cc-col').count(), 12, '12 mois de contexte');
+  assert.match(await desktop.textContent('[data-kpi="ttc"]'), /nouveau vs Oct\. 2026/);
+  await desktop.selectOption('#dashType', 'ndf');
+  assert.equal(await kpi('ttc'), '267,00 €');
+  await desktop.selectOption('#dashType', '');
+  await desktop.hover('#chMonths .cc-col[data-mois="2026-11"]');
+  assert.ok(await desktop.isVisible('#dtip'));
+  assert.match(await desktop.textContent('#dtip'), /Nov\. 2026[\s\S]*Avances de frais 400,00 €/);
+  if (SHOTS) await desktop.screenshot({ path: `${SHOTS}/dashboard.png`, fullPage: true });
+  await desktop.reload();
+  assert.ok(await desktop.isVisible('#viewDash'), 'onglet conservé au rechargement');
+  await desktop.click('#tabList');
+  assert.ok(await desktop.isVisible('#viewList'));
+
+  // 13. Mobile : cartes + bouton flottant
   const mobileCtx = await browser.newContext({ ...devices['iPhone 13'] });
   const mobile = await mobileCtx.newPage();
   mobile.on('pageerror', e => errors.push(e.message));
@@ -178,6 +207,10 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
   assert.ok(!(await mobile.isVisible('#tableWrap')));
   assert.ok(await mobile.isVisible('.fab'));
   if (SHOTS) await mobile.screenshot({ path: `${SHOTS}/liste-mobile.png` });
+  await mobile.click('#tabDash');
+  await mobile.click('#dashPeriod [data-p="tout"]');
+  if (SHOTS) await mobile.screenshot({ path: `${SHOTS}/dashboard-mobile.png`, fullPage: true });
+  await mobile.click('#tabList');
   await mobile.click('.fab');
   await mobile.waitForSelector('#overlay.open');
   await mobile.click('.vat-quick .chip:text("Autre")');
@@ -185,5 +218,5 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
 
   assert.deepEqual(errors, [], 'aucune erreur JavaScript');
   await browser.close();
-  console.log('✅ Interface OK (12 scénarios)');
+  console.log('✅ Interface OK (13 scénarios)');
 })().catch(err => { console.error('❌', err); process.exit(1); });
