@@ -301,6 +301,39 @@ test('imputation, avance, remboursement : enregistrement et filtres d’export',
   assert.equal(upd.imputation, 'Datatilt');
 });
 
+test('remboursement par mois', async () => {
+  await db.pool.query('TRUNCATE expenses RESTART IDENTITY');
+  const mk = async extra => (await req('POST', '/api/expenses', { form: expense(extra) })).json();
+  await mk({ mois: '2026-09-03', montant: '40' });
+  await mk({ mois: '2026-09-20', montant: '60', avance: '1', rembourse: '1', rembourseLe: '2026-09-25' });
+  await mk({ mois: '2026-10-02', montant: '25' });
+
+  const r = await req('PATCH', '/api/expenses/rembourse', { json: { mois: '2026-09', rembourse: true, date: '2026-10-05' } });
+  assert.deepEqual(await r.json(), { updated: 1 }, 'seule la dépense non remboursée change');
+  let all = await (await req('GET', '/api/expenses')).json();
+  const by = d => all.find(e => e.mois === d);
+  assert.equal(by('2026-09-03').rembourseLe, '2026-10-05');
+  assert.equal(by('2026-09-20').rembourseLe, '2026-09-25', 'date existante conservée');
+  assert.equal(by('2026-10-02').rembourse, false, 'les autres mois ne bougent pas');
+
+  const res = await req('GET', '/api/export/excel');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(Buffer.from(await res.arrayBuffer()));
+  const pm = wb.getWorksheet('Par mois');
+  const col = h => pm.getRow(1).values.indexOf(h);
+  assert.equal(pm.getRow(2).getCell(col('Mois')).value, 'septembre 2026');
+  assert.equal(pm.getRow(2).getCell(col('Statut')).value, 'Remboursé');
+  assert.equal(pm.getRow(2).getCell(col('Remboursé le')).value, '05/10/2026');
+  assert.equal(pm.getRow(2).getCell(col('Avances de frais')).value, 60);
+  assert.equal(pm.getRow(3).getCell(col('Statut')).value, 'À rembourser');
+  assert.equal(pm.getRow(3).getCell(col('Reste à rembourser')).value, 25);
+
+  await req('PATCH', '/api/expenses/rembourse', { json: { mois: '2026-09', rembourse: false } });
+  all = await (await req('GET', '/api/expenses')).json();
+  assert.ok(all.every(e => !e.rembourse && !e.rembourseLe));
+  assert.equal((await req('PATCH', '/api/expenses/rembourse', { json: { mois: '2026-9', rembourse: true } })).status, 400);
+});
+
 test('déconnexion', async () => {
   await req('POST', '/api/logout');
   cookie = '';

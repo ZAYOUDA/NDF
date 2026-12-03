@@ -188,14 +188,19 @@ function exportFileName(prefix, f, ext) {
 app.get('/api/config', (req, res) => res.json({ societe: SOCIETE }));
 
 // ── API : remboursement en lot ───────────────────────────
+// { ids: [...] } ou { mois: '2026-11' } pour tout un mois
 app.patch('/api/expenses/rembourse', h(async (req, res) => {
-  const ids = [].concat(req.body?.ids || []).map(Number).filter(n => Number.isInteger(n) && n > 0);
-  if (!ids.length) throw new ValidationError('Aucune dépense sélectionnée');
-  const rembourse = parseBool(req.body.rembourse);
-  const date = req.body.date || todayISO();
+  const body = req.body || {};
+  const rembourse = parseBool(body.rembourse);
+  const date = body.date || todayISO();
   if (rembourse && !isDate(date)) throw new ValidationError('Date de remboursement invalide');
-  const updated = await db.setRembourse(ids, rembourse, date);
-  res.json({ updated });
+  if (body.mois !== undefined) {
+    if (!/^\d{4}-\d{2}$/.test(String(body.mois))) throw new ValidationError('Mois invalide');
+    return res.json({ updated: await db.setRembourseMois(body.mois, rembourse, date) });
+  }
+  const ids = [].concat(body.ids || []).map(Number).filter(n => Number.isInteger(n) && n > 0);
+  if (!ids.length) throw new ValidationError('Aucune dépense sélectionnée');
+  res.json({ updated: await db.setRembourse(ids, rembourse, date) });
 }));
 
 // ── Import Excel ──────────────────────────────────────────
@@ -421,6 +426,44 @@ app.get('/api/export/excel', h(async (req, res) => {
     const SUMS = ['ttc','ht','tva','ndf','avances','duNdf','duAv','du'];
     const r = syn.addRow({ ...g, ...Object.fromEntries(SUMS.map(k => [k, round2(g[k])])) });
     SUMS.forEach(k => { r.getCell(k).numFmt = money; });
+    r.eachCell(cell => { cell.border = border; });
+  }
+
+  // Feuille de synthèse : remboursement mois par mois
+  const pm = wb.addWorksheet('Par mois');
+  pm.columns = [
+    { header: 'Mois',               key: 'mois',    width: 16 },
+    { header: 'Dépenses',           key: 'count',   width: 10 },
+    { header: 'TOTAL TTC',          key: 'ttc',     width: 14 },
+    { header: 'Notes de frais',     key: 'ndf',     width: 15 },
+    { header: 'Avances de frais',   key: 'avances', width: 16 },
+    { header: 'Statut',             key: 'statut',  width: 15 },
+    { header: 'Remboursé le',       key: 'le',      width: 13 },
+    { header: 'Reste à rembourser', key: 'du',      width: 18 },
+  ];
+  pm.getRow(1).eachCell(cell => {
+    cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:BLUE} };
+    cell.font = { bold:true, color:{argb:WHITE}, size:10 };
+    cell.border = border;
+  });
+  const months = new Map();
+  for (const e of expenses) {
+    const m = String(e.mois || '').slice(0, 7);
+    const g = months.get(m) || { m, count: 0, ttc: 0, ndf: 0, avances: 0, du: 0, nDu: 0, le: '' };
+    g.count++; g.ttc += e.totalTTC; g[e.avance ? 'avances' : 'ndf'] += e.totalTTC;
+    if (!e.rembourse) { g.du += e.totalTTC; g.nDu++; }
+    else if (e.rembourseLe && e.rembourseLe > g.le) g.le = e.rembourseLe;
+    months.set(m, g);
+  }
+  for (const g of [...months.values()].sort((a, b) => a.m.localeCompare(b.m))) {
+    const [y, mo] = g.m.split('-');
+    const r = pm.addRow({
+      mois: new Date(Date.UTC(+y, +mo - 1, 1)).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+      count: g.count, ttc: round2(g.ttc), ndf: round2(g.ndf), avances: round2(g.avances),
+      statut: !g.nDu ? 'Remboursé' : g.nDu === g.count ? 'À rembourser' : 'Partiel',
+      le: g.nDu === g.count ? '' : formatDateFR(g.le), du: round2(g.du),
+    });
+    ['ttc','ndf','avances','du'].forEach(k => { r.getCell(k).numFmt = money; });
     r.eachCell(cell => { cell.border = border; });
   }
 

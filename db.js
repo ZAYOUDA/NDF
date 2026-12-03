@@ -79,6 +79,16 @@ async function setRembourse(ids, rembourse, date) {
   return rowCount;
 }
 
+// Remboursement d'un mois entier ('2026-11') : les dépenses déjà remboursées gardent leur date
+async function setRembourseMois(mois, rembourse, date) {
+  const { rowCount } = rembourse
+    ? await pool.query(`UPDATE expenses SET rembourse = true, rembourse_le = $2, updated_at = now()
+                         WHERE mois LIKE $1 AND rembourse = false`, [`${mois}%`, date])
+    : await pool.query(`UPDATE expenses SET rembourse = false, rembourse_le = NULL, updated_at = now()
+                         WHERE mois LIKE $1 AND rembourse = true`, [`${mois}%`]);
+  return rowCount;
+}
+
 async function get(id) {
   const { rows } = await pool.query('SELECT * FROM expenses WHERE id = $1', [id]);
   return rows[0] || null;
@@ -120,4 +130,4 @@ async function remove(id) {
   await pool.query('DELETE FROM expenses WHERE id = $1', [id]);
 }
 
-module.exports = { pool, init, repair, list, listFiltered, setRembourse, get, insert, insertMany, update, remove, COLS };
+module.exports = { pool, init, repair, list, listFiltered, setRembourse, setRembourseMois, get, insert, insertMany, update, remove, COLS };

@@ -79,6 +79,8 @@ cd ~/ndf && git pull && docker compose up -d --build
   La carte « À me rembourser » sépare les deux montants.
 - **Remboursement** : chaque dépense est « à rembourser » ou « remboursée le … » ; bascule d'un clic dans la liste,
   ou en lot sur toutes les dépenses affichées (après filtrage).
+- **Remboursement par mois** : une case par mois coche (ou décoche) toutes ses dépenses d'un coup ; un mois partiellement
+  remboursé affiche le reste dû. L'Excel contient une feuille « Par mois » (statut, date, reste à rembourser).
 - **Export par client** : la fenêtre d'export filtre par imputation, statut de remboursement et type.
   L'Excel contient une feuille « Par client » (totaux TTC / HT / TVA, notes de frais et avances, reste à rembourser pour chacun).
   Les anciennes dépenses sont imputées à la société et « à rembourser » après la migration.

@@ -154,7 +154,22 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
   if (SHOTS) await desktop.screenshot({ path: `${SHOTS}/form-imputation.png` });
   await desktop.click('.modal-foot .btn-cancel >> nth=0');
 
-  // 11. Mobile : cartes + bouton flottant
+  // 11. Remboursement par mois : décocher puis recocher novembre
+  const nov = desktop.locator('#moisList .mr[data-mois="2026-11"]');
+  assert.match(await nov.getAttribute('class'), /\bok\b/);
+  assert.match(await desktop.textContent('#monthBar'), /✓/);
+  await nov.locator('input').click();
+  await desktop.waitForFunction(() => document.getElementById('sDu').textContent === '667,00 €');
+  assert.match(await nov.textContent(), /667,00 € à rembourser/);
+  await desktop.click('#tbody tr:has-text("Hôtel") .remb');
+  await desktop.waitForFunction(() => document.getElementById('sDu').textContent === '450,00 €');
+  assert.equal(await nov.locator('input').evaluate(el => el.indeterminate), true, 'mois partiel');
+  assert.match(await nov.textContent(), /Reste 450,00 € · 2\/3/);
+  if (SHOTS) await desktop.screenshot({ path: `${SHOTS}/remboursement-mois.png` });
+  await nov.locator('input').click();
+  await desktop.waitForFunction(() => document.getElementById('sDu').textContent === '0,00 €');
+
+  // 12. Mobile : cartes + bouton flottant
   const mobileCtx = await browser.newContext({ ...devices['iPhone 13'] });
   const mobile = await mobileCtx.newPage();
   mobile.on('pageerror', e => errors.push(e.message));
@@ -170,5 +185,5 @@ async function newExpense(page, { date, montant, categorie, desc, lines = [] }) 
 
   assert.deepEqual(errors, [], 'aucune erreur JavaScript');
   await browser.close();
-  console.log('✅ Interface OK (11 scénarios)');
+  console.log('✅ Interface OK (12 scénarios)');
 })().catch(err => { console.error('❌', err); process.exit(1); });
