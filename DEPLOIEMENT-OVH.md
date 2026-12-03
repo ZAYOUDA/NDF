@@ -88,6 +88,12 @@ cd ~/ndf && git pull && docker compose up -d --build
   manuel est reporté dans le commentaire. En option, des feuilles « Par client » et « Par mois » sont ajoutées.
   Les anciennes dépenses sont imputées à la société et « à rembourser » après la migration.
 
+## Installer l'application sur Android
+
+Une fois le site en ligne en HTTPS : ouvrir l'adresse dans Chrome, se connecter, puis menu ⋮ → « Installer l'application »
+(ou « Ajouter à l'écran d'accueil »). L'application s'ouvre ensuite en plein écran avec sa propre icône ;
+un appui long sur l'icône donne un raccourci direct vers le tableau de bord.
+
 ## Développement en local (sans Docker)
 
 ```bash

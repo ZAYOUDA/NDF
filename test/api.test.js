@@ -60,6 +60,14 @@ test('accès refusé sans connexion', async () => {
   assert.equal(page.status, 302);
   assert.equal(page.headers.get('location'), '/login.html');
   assert.equal((await req('GET', '/login.html', { auth: false })).status, 200);
+  // Installation sur l'écran d'accueil (Android) : manifeste et icônes accessibles avant connexion
+  const mf = await req('GET', '/manifest.webmanifest', { auth: false });
+  assert.equal(mf.status, 200);
+  assert.equal((await mf.json()).display, 'standalone');
+  const icon = await req('GET', '/icons/icon-512.png', { auth: false });
+  assert.equal(icon.status, 200);
+  assert.equal(icon.headers.get('content-type'), 'image/png');
+  assert.equal((await req('GET', '/icons/../index.html', { auth: false })).status, 302, 'pas de contournement');
 });
 
 test('connexion : mauvais puis bon mot de passe', async () => {

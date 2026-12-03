@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="theme-color" content="#ffffff">
 <title>Notes de Frais</title>
 <style>
@@ -207,6 +210,8 @@
   .upload-zone strong { color: var(--ink2); font-size: 13px; display: block; margin-bottom: 2px; }
   .upload-actions { display: flex; gap: 8px; }
   .upload-actions > * { flex: 1; }
+  /* Téléphone / tablette : « Prendre une photo » ouvre déjà l'appareil photo */
+  @media (pointer: coarse) { #btnCamDesktop { display: none !important; } }
   .btn-soft { background: #fff; border: 0.5px solid #d8d8d8; border-radius: 7px; padding: 9px 12px; cursor: pointer; color: #555; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; }
   .btn-soft:hover { border-color: #999; color: var(--ink); }
   #camBox { display: none; border: 0.5px solid var(--line); border-radius: 8px; overflow: hidden; }

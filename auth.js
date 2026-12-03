@@ -5,7 +5,9 @@ const crypto = require('crypto');
 
 const COOKIE   = 'ndf_session';
 const MAX_AGE  = 30 * 24 * 3600 * 1000; // 30 jours
-const PUBLIC   = new Set(['/login.html', '/api/login', '/favicon.ico']);
+const PUBLIC   = new Set(['/login.html', '/api/login', '/favicon.ico', '/manifest.webmanifest']);
+// Icônes de l'application : nécessaires à l'installation sur l'écran d'accueil avant connexion
+const isPublic = p => PUBLIC.has(p) || /^\/icons\/[\w-]+\.png$/.test(p);
 
 const PASSWORD = process.env.APP_PASSWORD || '';
 const SECRET   = process.env.SESSION_SECRET || '';
@@ -89,7 +91,7 @@ function setup(app) {
   });
 
   app.use((req, res, next) => {
-    if (PUBLIC.has(req.path) || isAuthenticated(req)) return next();
+    if (isPublic(req.path) || isAuthenticated(req)) return next();
     if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
       return res.status(401).json({ error: 'Non authentifié' });
     }
