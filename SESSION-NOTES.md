@@ -4,11 +4,11 @@ Ce fichier résume la session de travail sur Claude Code (cloud) pour pouvoir la
 
 ## Où en est le code
 
-- Dépôt : `ZAYOUDA/NDF`
-- Branche de travail : `ccr-baf3400d-q0g0g9`
-- Pull request : **#1**, https://github.com/ZAYOUDA/NDF/pull/1. Elle est ouverte, les tests sont au vert et elle est fusionnable sans conflit.
-- Dernier commit : `8aad360`, « Retrait de l'installation comme application ».
-- ⚠️ **Ne pas fusionner la PR #1 dans `master` tant que le serveur OVH n'est pas en ligne.** Vercel déploie `master`, et la v2 ne fonctionne plus sur Vercel (elle n'utilise plus Supabase).
+- Dépôt : `ZAYOUDA/NDF` (public : aucune donnée ni secret dans Git)
+- **La v2 est en production depuis le 5 décembre 2026 : https://vps-17c8cdb6.vps.ovh.net**
+- La PR #1 a été fusionnée dans `master`. Le serveur suit `master` ; on travaille désormais sur des branches tirées de `master`.
+- Le VPS héberge aussi **ProjMaster** (Supabase auto-hébergé, CRM, `*.misterproj.com`) : **ne jamais y toucher**.
+  NDF est isolé dans `~/ndf` ; seul le Caddy de ProjMaster est partagé (un bloc ajouté). Détails dans `DEPLOIEMENT-OVH.md`.
 
 ### Récupérer le travail sur le PC (Windows)
 
@@ -17,7 +17,7 @@ cd C:\00-Projects\Claude
 git clone https://github.com/ZAYOUDA/NDF.git ndf-app   # si le dossier n'existe pas encore
 cd ndf-app
 git fetch origin
-git checkout ccr-baf3400d-q0g0g9
+git checkout master
 git pull
 npm install
 ```
@@ -90,6 +90,13 @@ Sous PowerShell, les variables se définissent ainsi : `$env:TEST_DATABASE_URL="
 
 ## Prochaines étapes
 
-1. Déployer sur le VPS OVH en suivant `DEPLOIEMENT-OVH.md` : serveur, Docker, domaine + HTTPS, migration des données Supabase, sauvegardes.
-2. Vérifier l'appli en production (connexion, ajout d'une dépense avec photo, export Excel envoyé à la compta).
-3. **Ensuite seulement**, fusionner la PR #1 dans `master` et couper le projet Vercel / Supabase.
+Fait le 5 décembre 2026 : déploiement sur le VPS (Caddy + HTTPS), migration de 133 dépenses et 94 justificatifs
+(totaux vérifiés ; la v1 oubliait 702,60 € de dépenses hors Transport / Repas), sauvegardes nocturnes et première copie
+sur le PC (`backups/`, ignoré par Git), fusion de la PR #1.
+
+1. Basculer le serveur sur `master` : `cd ~/ndf && git fetch && git checkout master && git pull`.
+2. Supprimer le projet Vercel ; supprimer l'ancien projet Supabase après une ou deux semaines d'utilisation de la v2.
+3. Cocher les mois déjà remboursés (toutes les dépenses migrées sont « à rembourser »).
+4. **Mode sombre** : suivre le réglage du système, avec un bouton ☀️/🌙 pour forcer, choix mémorisé.
+5. Plus tard, en option : sortir Caddy du dossier de ProjMaster vers un dossier neutre (`~/proxy`), adresse `ndf.misterproj.com`,
+   copie automatique des sauvegardes vers le PC.
