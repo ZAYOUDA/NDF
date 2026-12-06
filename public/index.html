@@ -788,6 +788,15 @@ function renderFilters() {
   $('fltType').classList.toggle('on', !!$('fltType').value);
 }
 
+// Clé de tri AAAA-MM-JJ, quel que soit le format enregistré (AAAA-MM-JJ, AAAA-MM ou JJ/MM/AAAA)
+function dateKey(d) {
+  const s = String(d || '');
+  const fr = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(s);
+  return fr ? `${fr[3]}-${fr[2]}-${fr[1]}` : s;
+}
+// Plus récente d'abord ; à date égale, la dernière saisie d'abord
+const byDateDesc = (a, b) => dateKey(b.mois).localeCompare(dateKey(a.mois)) || b.id - a.id;
+
 function filtered() {
   const q = $('search').value.trim().toLowerCase();
   const imp = $('fltImput').value, statut = $('fltStatut').value, type = $('fltType').value;
@@ -803,7 +812,7 @@ function filtered() {
     return [e.description, e.imputation, e.projet, e.categorie, e.commentaire, formatDate(e.mois), String(e.montant),
             e.avance ? 'avance de frais' : 'note de frais', e.rembourse ? 'remboursée' : 'à rembourser']
       .some(v => String(v || '').toLowerCase().includes(q));
-  });
+  }).sort(byDateDesc);
 }
 
 function render() {
